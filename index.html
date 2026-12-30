@@ -3,237 +3,431 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Spotify-Arkaios — Descarga Oficial de la APK Android</title>
-    <meta name="description" content="Descarga la APK oficial de Spotify-Arkaios. Reproductor de música Android en alta fidelidad, descargas directas en MP3/FLAC sin cifrado DRM, búsqueda prioritaria en YouTube Music (#1) y TIDAL (#2), discoteca CD-TRCKAS y Radio FM 24/7.">
+    <title>Spotify-Arkaios — Reproductor Hi-Fi v2.1.3</title>
+    <meta name="description" content="Spotify-Arkaios v2.1.3: búsqueda multi-API (TIDAL/Deezer, Audius 320k, Jamendo, iTunes), CD-TRCKAS/SSASS, playlists propias y reproducción en segundo plano.">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
-
-    <!-- Header / Navbar (Sin botones de descarga duplicados) -->
-    <header class="navbar">
-        <div class="nav-container">
-            <div class="logo">
-                <i class="fa-solid fa-bolt logo-bolt"></i>
-                <span>SPOTIFY <span class="cyan-gradient">ARKAIOS</span></span>
-                <span class="v-tag" id="headerVersionTag">v2.1.0 Oficial</span>
+    <div class="app-layout">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="logo-container">
+                <i class="fa-solid fa-bolt logo-icon"></i>
+                <span class="logo-text">Spotify<span class="highlight">Arkaios</span></span>
+                <span class="version-chip">v2.1.3</span>
             </div>
-            
-            <nav class="nav-links">
-                <a href="#features"><i class="fa-solid fa-star"></i> Características</a>
-                <a href="#install"><i class="fa-solid fa-circle-info"></i> Instalación</a>
-                <a href="https://github.com/djklmr2025/Spotify-Arkaios" target="_blank"><i class="fa-brands fa-github"></i> Repositorio</a>
-                <a href="https://github.com/djklmr2025/Spotify-Arkaios/releases" target="_blank"><i class="fa-solid fa-tag"></i> Releases</a>
+
+            <nav class="nav-menu">
+                <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
+                    <i class="fa-solid fa-house"></i><span>Inicio</span>
+                </button>
+                <button class="nav-btn" data-tab="search" onclick="switchTab('search')">
+                    <i class="fa-solid fa-magnifying-glass"></i><span>Buscar</span>
+                </button>
+                <button class="nav-btn" data-tab="cdtrckas" onclick="switchTab('cdtrckas')">
+                    <i class="fa-solid fa-compact-disc" style="color:#06b6d4;"></i><span>CD-TRCKAS / NAS</span>
+                </button>
+                <button class="nav-btn" data-tab="infractionPublic" onclick="switchTab('infractionPublic')">
+                    <i class="fa-brands fa-youtube" style="color:#ef4444;"></i><span>Infraction</span>
+                </button>
+                <button class="nav-btn" data-tab="library" onclick="switchTab('library')">
+                    <i class="fa-solid fa-list-ul"></i><span>Biblioteca</span>
+                </button>
             </nav>
-        </div>
-    </header>
 
-    <!-- Hero Section con EL ÚNICO BOTÓN DE DESCARGA DE LA PÁGINA -->
-    <section class="hero-section" id="download">
-        <div class="hero-container">
-            <div class="hero-content">
-                <div class="version-badge" id="heroVersionBadge">
-                    <span class="pulse-dot"></span> Última Versión Oficial • v2.1.0
-                </div>
-
-                <h1 class="hero-title">
-                    Reproductor Hi-Fi Android & <span class="cyan-gradient">Discoteca CD-TRCKAS</span>
-                </h1>
-
-                <p class="hero-description">
-                    Tu música favorita sin restricciones. Disfruta de <strong>descargas directas en MP3 y FLAC sin DRM</strong>, integración con los <strong>28 temas oficiales de CD-TRCKAS (KLMR)</strong>, motor de búsqueda en <strong>YouTube Music (#1)</strong> y <strong>TIDAL (#2)</strong>, y Radio FM 24/7 en una sola app nativa.
-                </p>
-
-                <!-- ÚNICO BOTÓN PRINCIPAL DE DESCARGA VALIDADO -->
-                <div class="hero-cta-single">
-                    <a id="singleDownloadBtn" href="https://github.com/djklmr2025/Spotify-Arkaios/releases/download/v2.1.0/Spotify_Arkaios_v2.1.0.apk" class="btn-primary-hero single-download-btn">
-                        <i class="fa-solid fa-cloud-arrow-down main-dl-icon"></i>
-                        <span class="btn-text-group">
-                            <span class="btn-main-label">Descargar APK Oficial</span>
-                            <span class="btn-sub-label" id="btnReleaseMeta">Versión v2.1.0 • 24.9 MB (Validada)</span>
-                        </span>
-                    </a>
-                    
-                    <div class="verification-badge" id="releaseVerificationBadge">
-                        <i class="fa-solid fa-circle-check" style="color: #22c55e;"></i>
-                        <span>Validado en GitHub: <strong>Spotify_Arkaios_v2.1.0.apk</strong> es la última versión disponible.</span>
-                    </div>
-                </div>
-
-                <div class="license-notice">
-                    <i class="fa-solid fa-shield-halved"></i> Compatible con Android 8.0+ (API 26+) • 100% Gratuito • Sin publicidad ni DRM
+            <div class="daemon-badge">
+                <div class="status-dot"></div>
+                <div class="daemon-info">
+                    <span class="title">Servidor & Demonio API</span>
+                    <span class="status-text" id="daemonStatusText">Conectando...</span>
                 </div>
             </div>
+            <a href="/download" class="nav-btn" style="margin-top:8px;text-decoration:none;">
+                <i class="fa-brands fa-android" style="color:#1db954;"></i><span>Descargar APK</span>
+            </a>
+        </aside>
 
-            <!-- Preview Window Card (Informativo, sin botones duplicados) -->
-            <div class="hero-preview">
-                <div class="mockup-window">
-                    <div class="window-header">
-                        <div class="window-dots">
-                            <span class="dot red"></span>
-                            <span class="dot yellow"></span>
-                            <span class="dot green"></span>
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Header Bar -->
+            <header class="top-bar">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                    <input type="text" id="globalSearchInput" placeholder="Buscar en TIDAL, Audius, Jamendo, iTunes o tu NAS..." onkeyup="handleGlobalSearchKeyUp(event)">
+                </div>
+            </header>
+
+            <!-- TAB 0: HOME -->
+            <section id="tab-home" class="tab-content active">
+                <div class="hero-banner">
+                    <div class="hero-content-box">
+                        <span class="hero-badge"><i class="fa-solid fa-star"></i> REPRODUCTOR NATIVO ANDROID HI-FI</span>
+                        <h2>Tu música, estilo Spotify, sin límites</h2>
+                        <p>Búsqueda en vivo independiente del NAS (<strong>TIDAL / Deezer</strong>, <strong>Audius 320kbps</strong>, <strong>Jamendo Hi-Fi</strong>, <strong>iTunes</strong>), más tus bóvedas <strong>CD-TRCKAS & SSASS</strong> y playlists propias.</p>
+                        <div class="hero-buttons">
+                            <button class="hero-btn-primary" onclick="playHeroTrack()"><i class="fa-solid fa-play"></i> Reproducir Ahora</button>
+                            <button class="hero-btn-secondary" onclick="switchTab('search')"><i class="fa-solid fa-magnifying-glass"></i> Explorar Buscador</button>
                         </div>
-                        <div class="window-title" id="mockupFileName">Spotify_Arkaios_v2.1.0.apk</div>
+                    </div>
+                </div>
+
+                <!-- Featured Albums Carousel -->
+                <div class="section-container">
+                    <h3 class="section-title"><i class="fa-solid fa-compact-disc"></i> Álbumes en Tendencia • Catálogo ARKAIOS</h3>
+                    <div class="albums-carousel" id="homeAlbumsCarousel">
+                        <!-- Dynamic Albums injected -->
+                    </div>
+                </div>
+
+                <!-- Recommended Tracks List -->
+                <div class="section-container">
+                    <h3 class="section-title"><i class="fa-solid fa-music"></i> Pistas Recomendadas</h3>
+                    <div class="tracks-list" id="homeTracksList">
+                        <!-- Dynamic Tracks injected -->
+                    </div>
+                </div>
+            </section>
+
+            
+            
+            <!-- TAB: CD-TRCKAS & SSASS MUSICAL DISCOTECA -->
+            <section id="tab-cdtrckas" class="tab-content">
+                <div class="cdtrckas-banner">
+                    <div class="cdtrckas-banner-header">
+                        <div class="cdtrckas-badge">
+                            <i class="fa-solid fa-compact-disc fa-spin" style="--fa-animation-duration: 8s;"></i> 
+                            CONEXIÓN DIRECTA // CD-TRCKAS & SSASS MUSICAL
+                        </div>
+                        <div class="cdtrckas-header-actions">
+                            <button class="btn-cd-action btn-sync" onclick="refreshCdTrckasFromCloud()" title="Sincronizar subidas recientes de usuarios">
+                                <i class="fa-solid fa-rotate"></i> Sincronizar Subidas
+                            </button>
+                            <button class="btn-cd-action btn-vault" onclick="openSsassVaultFromHeader()" title="Abrir y reproducir Bóvedas SSASS Musical en la app">
+                                <i class="fa-solid fa-vault"></i> Bóveda SSASS
+                            </button>
+                            <a href="https://drive.google.com/drive/folders/1WzdmtjSB7G10EtVy7H41-M_4u30TfL3a?usp=sharing" target="_blank" rel="noopener noreferrer" class="btn-cd-action btn-gdrive" title="Abrir Carpeta Google Drive Oficial (5TB Master)">
+                                <i class="fa-brands fa-google-drive"></i> Carpeta Drive (5TB)
+                            </a>
+                            <a href="https://cd-trckas.vercel.app" target="_blank" rel="noopener noreferrer" class="btn-cd-action btn-portal">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Subir mi CD
+                            </a>
+                        </div>
                     </div>
 
-                    <div class="window-body">
-                        <div class="app-card-header">
-                            <i class="fa-solid fa-bolt icon-cyan"></i>
+                    <div class="cdtrckas-hero-main">
+                        <div class="cd-disc-wrapper" onclick="playCdTrckasOfficialAlbum()" title="Clic para reproducir CD TRCKAS">
+                            <img src="cd_cover.svg" alt="CD TRCKAS Cover" class="cd-cover-art" onerror="this.onerror=null; this.src='cd_cover.svg'">
+                            <div class="cd-vinyl-ring"></div>
+                        </div>
+                        <div class="cd-hero-text">
+                            <span class="cd-subtag">DISCOGRAFÍA OFICIAL & SUBIDAS DE LA COMUNIDAD</span>
+                            <h1 class="cd-title">CD TRCKAS // Bóveda Musical de ARKAIOS</h1>
+                            <p class="cd-desc">
+                                Reproduce en streaming de alta fidelidad los <strong>28 temas oficiales de KLMR</strong>, las entregas exclusivas de la <strong>Bóveda SSASS Musical</strong> y los <strong>álbumes que la comunidad y usuarios suben en tiempo real</strong> a la plataforma CD-TRCKAS.
+                            </p>
+                            <div class="cd-stats-strip">
+                                <span class="stat-pill"><i class="fa-solid fa-music"></i> <strong id="cdStatTracks">28</strong> Pistas Oficiales</span>
+                                <span class="stat-pill"><i class="fa-solid fa-compact-disc"></i> <strong id="cdStatAlbums">3</strong> Álbumes Vault</span>
+                                <span class="stat-pill"><i class="fa-solid fa-users"></i> <strong id="cdStatCommunity">En Vivo</strong> Subidas Comunidad</span>
+                                <span class="stat-pill"><i class="fa-brands fa-google-drive"></i> Audio 320kbps Cloud</span>
+                            </div>
+                            <div class="cd-hero-btns">
+                                <button class="btn-play-all-cd" onclick="playCdTrckasOfficialAlbum()">
+                                    <i class="fa-solid fa-play"></i> Reproducir CD TRCKAS Completo (01-28)
+                                </button>
+                                <button class="btn-shuffle-cd" onclick="shuffleCdTrckasAlbum()">
+                                    <i class="fa-solid fa-shuffle"></i> Modo Aleatorio
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selectores de Álbum / Bóveda -->
+                <div class="section-container" style="margin-top: 25px;">
+                    <div class="cd-albums-header">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 12px;">
+                            <h3 class="section-title" style="margin: 0;"><i class="fa-solid fa-record-vinyl"></i> Álbumes y Bóvedas Disponibles</h3>
+                            <div class="cd-album-search-box" style="position: relative; min-width: 280px;">
+                                <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #64748b;"></i>
+                                <input type="text" id="cdAlbumFilterInput" placeholder="Buscar carpeta (ej: House 2025, Techno)..." oninput="filterCdAlbumGrid(this.value)" style="width: 100%; padding: 8px 12px 8px 36px; background: rgba(30,41,59,0.8); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; color: #fff; font-size: 0.85rem; outline: none;">
+                            </div>
+                        </div>
+                        <div class="cd-tabs-filter">
+                            <button class="cd-filter-pill active" id="cdPillAll" onclick="filterCdTrckasAlbums('all')">Todos los Álbumes</button>
+                            <button class="cd-filter-pill" id="cdPillOfficial" onclick="filterCdTrckasAlbums('official')">CD TRCKAS Oficial (KLMR)</button>
+                            <button class="cd-filter-pill" id="cdPillSsass2025" onclick="filterCdTrckasAlbums('ssass_2025')">Bóveda 2025 (DJKLMR)</button>
+                            <button class="cd-filter-pill" id="cdPillSsass" onclick="filterCdTrckasAlbums('ssass')">Todas las Bóvedas SSASS (5TB)</button>
+                            <button class="cd-filter-pill" id="cdPillCommunity" onclick="filterCdTrckasAlbums('community')">Subidas por Usuarios</button>
+                        </div>
+                    </div>
+                    <div class="cd-albums-grid" id="cdtrckasAlbumsGrid">
+                        <!-- Generado dinámicamente con JS -->
+                    </div>
+                </div>
+
+                <!-- Detalle del Álbum Seleccionado & Lista de Canciones -->
+                <div class="section-container cd-tracklist-section" id="cdSelectedAlbumSection">
+                    <div class="cd-tracklist-header-bar">
+                        <div class="cd-current-album-info">
+                            <img id="cdCurrentAlbumCover" src="cd_cover.svg" alt="Cover" class="cd-album-thumb" onerror="this.onerror=null; this.src='cd_cover.svg'">
                             <div>
-                                <h3>Spotify-Arkaios Android</h3>
-                                <p>Kotlin Compose Engine + WebView Hi-Fi</p>
+                                <span class="cd-album-badge" id="cdCurrentAlbumBadge">ÁLBUM SELECCIONADO</span>
+                                <h2 id="cdCurrentAlbumTitle" style="margin: 4px 0; font-size: 1.4rem;">CD TRCKAS (Edición Oficial)</h2>
+                                <p id="cdCurrentAlbumMeta" style="color: var(--text-muted); font-size: 0.85rem; margin: 0;">KLMR • 28 Canciones • Master 320kbps</p>
                             </div>
                         </div>
-
-                        <div class="mockup-spec-list">
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>CD-TRCKAS Oficial:</strong> 28 temas de KLMR + Bóveda SSASS</div>
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>Descargas directas:</strong> MP3 y FLAC sin cifrar a tu almacenamiento</div>
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>Búsqueda en Vivo:</strong> YouTube Music (#1) + TIDAL Hi-Fi (#2)</div>
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>Radio FM:</strong> Sintonización continua 24/7 sin comerciales</div>
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>Escáner local:</strong> Reproduce tu propia biblioteca en el celular</div>
-                            <div class="spec-row"><i class="fa-solid fa-check check-icon"></i> <strong>100% Libre:</strong> Sin moneda interna, sin suscripción y sin DRM</div>
+                        <div class="cd-track-search-wrapper">
+                            <i class="fa-solid fa-magnifying-glass cd-search-icon"></i>
+                            <input type="text" id="cdTrackSearchInput" placeholder="Buscar en este CD (título, BPM, género)..." oninput="filterCdTracks(this.value)">
                         </div>
+                    </div>
 
-                        <div class="mockup-status-box">
-                            <div class="status-pill-ok">
-                                <i class="fa-solid fa-shield-check" style="color: #22c55e;"></i>
-                                <span>Paquete oficial verificado listo para instalar</span>
-                            </div>
+                    <!-- Tabla de Pistas -->
+                    <div class="cd-tracks-container" id="cdTracksContainer">
+                        <!-- Generado dinámicamente con JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: INFRACTION — MÚSICA DEL ARTISTA ORIGINAL -->
+            <section id="tab-infractionPublic" class="tab-content">
+                <div class="infraction-public-banner">
+                    <div class="infr-header-top">
+                        <span class="badge-artist-verified"><i class="fa-solid fa-circle-check"></i> ARTISTA ORIGINAL OFICIAL</span>
+                        <div class="infr-external-links">
+                            <a href="https://www.youtube.com/@Infraction" target="_blank" rel="noopener noreferrer" class="btn-infr-yt">
+                                <i class="fa-brands fa-youtube"></i> Visitar Canal Oficial
+                            </a>
+                            <a href="https://inaudio.org/" target="_blank" rel="noopener noreferrer" class="btn-infr-license">
+                                <i class="fa-solid fa-file-contract"></i> InAudio — Plataforma de Licencias
+                            </a>
+                        </div>
+                    </div>
+
+                    <h1 class="infr-main-title">Infraction — Música del artista original</h1>
+                    
+                    <!-- Párrafo permanente de atribución obligatoria -->
+                    <div class="attribution-callout">
+                        <i class="fa-solid fa-quote-left quote-icon"></i>
+                        <p id="mandatoryAttributionText">Música original de Infraction, proyecto musical de Ivan Malkov. Escucha y conoce más sobre el artista en su canal oficial de YouTube. ARKAIOS-Putify presenta esta colección como biblioteca de descubrimiento musical y no reclama la autoría de las composiciones.</p>
+                    </div>
+
+                    <div class="infr-notice-strip">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>Reproducción oficial integrada mediante el reproductor incrustado de YouTube. Sin extracción ni retransmisión de archivos de audio MP3 propios.</span>
+                    </div>
+
+                    <!-- Metric stats bar -->
+                    <div class="infr-metrics-bar">
+                        <div class="metric-item">
+                            <strong id="totalPlaylistsCount">281</strong>
+                            <span>Playlists Oficiales</span>
+                        </div>
+                        <div class="metric-item">
+                            <strong id="publicTracksCount">64</strong>
+                            <span>Canciones Destacadas</span>
+                        </div>
+                        <div class="metric-item">
+                            <strong id="favoritesCount">0</strong>
+                            <span>Favoritos Guardados</span>
+                        </div>
+                        <div class="metric-item">
+                            <strong>IFrame Embed</strong>
+                            <span>Modo Reproducción</span>
+                        </div>
+                    </div>
+
+                    <!-- Search & Filter bar for Public Library -->
+                    <div class="infr-controls-row">
+                        <div class="infr-search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="infrSearchInput" placeholder="Buscar canciones, géneros o playlists de Infraction (Ivan Malkov)..." oninput="filterPublicInfraction()">
+                        </div>
+                        <div class="infr-view-modes">
+                            <button class="chip-filter active" id="btnFilterAll" onclick="setPublicFilter('ALL', this)">Canciones Destacadas</button>
+                            <button class="chip-filter" id="btnFilterFavs" onclick="setPublicFilter('FAVORITES', this)"><i class="fa-solid fa-heart"></i> Favoritos</button>
+                            <button class="chip-filter" id="btnFilterPlaylists" onclick="setPublicFilter('PLAYLISTS', this)"><i class="fa-solid fa-list"></i> Ver 281 Playlists</button>
                         </div>
                     </div>
                 </div>
+
+                <!-- Official Embedded YouTube Player Container -->
+                <div class="embedded-player-card" id="embeddedPlayerCard" style="display:none;">
+                    <div class="embedded-player-header">
+                        <div class="now-playing-info">
+                            <i class="fa-brands fa-youtube" style="color:#ef4444; font-size:1.3rem;"></i>
+                            <span>Reproductor Oficial Incrustado: <strong id="embedPlayingTitle">...</strong></span>
+                        </div>
+                        <div class="embed-actions">
+                            <a id="embedExternalLink" href="https://www.youtube.com/@Infraction" target="_blank" rel="noopener noreferrer" class="btn-embed-external">
+                                <i class="fa-solid fa-arrow-up-right-from-square"></i> Ver en YouTube
+                            </a>
+                            <button class="btn-close-embed" onclick="closeEmbeddedPlayer()" title="Cerrar reproductor"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                    </div>
+                    <div class="embedded-iframe-wrapper">
+                        <iframe id="youtubeIframePlayer" src="" title="Reproductor Oficial Infraction YouTube" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    </div>
+                </div>
+
+                <!-- Tracks Grid -->
+                <div class="section-container" id="infrTracksSection">
+                    <h3 class="section-title"><i class="fa-solid fa-compact-disc"></i> Repertorio Destacado • Reproducción Oficial</h3>
+                    <div class="tracks-grid" id="publicTracksGrid">
+                        <!-- Pistas inyectadas dinámicamente -->
+                    </div>
+                </div>
+
+                <!-- 281 Playlists Grid -->
+                <div class="section-container" id="infrPlaylistsSection" style="display:none;">
+                    <h3 class="section-title"><i class="fa-solid fa-list"></i> Playlists Oficiales del Canal de YouTube (281 Colecciones)</h3>
+                    <div class="playlists-official-grid" id="officialPlaylistsGrid">
+                        <!-- 281 Playlists inyectadas dinámicamente -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 1: SEARCH (Multi-Source YouTube #1 & TIDAL #2) -->
+            <section id="tab-search" class="tab-content">
+                <div class="search-header-panel">
+                    <h3><i class="fa-solid fa-magnifying-glass"></i> Buscador Multi-API en Tiempo Real</h3>
+                    <p>Funciona independientemente del NAS: consulta <strong>TIDAL/Deezer</strong>, <strong>Audius 320kbps</strong>, <strong>Jamendo Hi-Fi</strong>, <strong>iTunes</strong> y tu bóveda <strong>CD-TRCKAS / NAS</strong>.</p>
+                    
+                    <div class="search-input-row">
+                        <input type="text" id="searchTabInput" placeholder="Busca canción, artista o álbum..." onkeyup="if(event.key==='Enter') executeMultiSourceSearch()">
+                        <button class="btn-search-exec" onclick="executeMultiSourceSearch()"><i class="fa-solid fa-search"></i> Buscar</button>
+                    </div>
+
+                    <!-- Source Filters -->
+                    <div class="source-filters-row">
+                        <button class="source-chip active" data-source="ALL" onclick="setSourceFilter('ALL', this)">🌐 Todo Online</button>
+                        <button class="source-chip" data-source="TIDAL" onclick="setSourceFilter('TIDAL', this)">⚡ TIDAL / Deezer</button>
+                        <button class="source-chip" data-source="AUDIUS" onclick="setSourceFilter('AUDIUS', this)">☁ Audius (320k)</button>
+                        <button class="source-chip" data-source="JAMENDO" onclick="setSourceFilter('JAMENDO', this)">🎵 Jamendo Hi-Fi</button>
+                        <button class="source-chip" data-source="ITUNES" onclick="setSourceFilter('ITUNES', this)">🎧 iTunes</button>
+                        <button class="source-chip" data-source="INFRACTION" onclick="setSourceFilter('INFRACTION', this)">💿 Infraction</button>
+                        <button class="source-chip" data-source="NAS" onclick="setSourceFilter('NAS', this)">💽 Mi NAS / CD-TRCKAS</button>
+                    </div>
+                </div>
+
+                <div class="search-results-container">
+                    <div class="results-header" id="searchResultsHeader">
+                        <span>Ingresa un término arriba para realizar búsquedas en tiempo real.</span>
+                    </div>
+                    <div class="results-tracks-grid" id="searchResultsGrid">
+                        <!-- Dynamic Search Results -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: LIBRARY & DOWNLOADS -->
+            <section id="tab-library" class="tab-content">
+                <div class="library-header-actions">
+                    <h3><i class="fa-solid fa-layer-group"></i> Tu Biblioteca & Gestor de Archivos</h3>
+                    <div class="library-btn-group">
+                        <button class="btn-lib-action btn-lib-accent" onclick="scanDeviceMusicLibrary()"><i class="fa-solid fa-mobile-screen-button"></i> Escanear Música del Teléfono</button>
+                        <button class="btn-lib-action" onclick="triggerLocalFilesImport()"><i class="fa-solid fa-folder-open"></i> Elegir Archivos (.mp3/.flac)</button>
+                        <button class="btn-lib-action" onclick="showAddCustomMediaModal()"><i class="fa-solid fa-link"></i> Añadir Enlace</button>
+                        <button class="btn-lib-action" onclick="showCreatePlaylistModal()"><i class="fa-solid fa-plus"></i> Nueva Playlist</button>
+                        <button class="btn-lib-action" onclick="triggerM3uImport()"><i class="fa-solid fa-file-audio"></i> Importar .M3U</button>
+                    </div>
+                    <input type="file" id="localFilesInput" accept="audio/*" multiple style="display:none;" onchange="handleLocalFilesSelected(event)">
+                    <input type="file" id="m3uFilesInput" accept=".m3u,.m3u8,audio/x-mpegurl,text/plain" style="display:none;" onchange="handleM3uFileSelected(event)">
+                </div>
+
+                <!-- Downloader Dashboard Status -->
+                <div class="downloader-dashboard">
+                    <div class="stat-card">
+                        <div class="stat-icon-box cyan"><i class="fa-solid fa-cloud-arrow-down"></i></div>
+                        <div><h4 id="statActiveCount">0</h4><p>Descargas Activas</p></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon-box yellow"><i class="fa-solid fa-clock"></i></div>
+                        <div><h4 id="statQueueCount">0</h4><p>En Cola</p></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon-box green"><i class="fa-solid fa-circle-check"></i></div>
+                        <div><h4 id="statCompletedCount">0</h4><p>Completadas</p></div>
+                    </div>
+                </div>
+
+                <!-- Subtabs inside Library -->
+                <div class="library-subtabs">
+                    <button class="subtab-btn active" data-subtab="playlists" onclick="switchLibrarySubtab('playlists')">🎵 Mis Playlists</button>
+                    <button class="subtab-btn" data-subtab="local" onclick="switchLibrarySubtab('local')">📁 Biblioteca Local</button>
+                    <button class="subtab-btn" data-subtab="downloads" onclick="switchLibrarySubtab('downloads')">💾 Descargas / Cola</button>
+                </div>
+
+                <div id="lib-subtab-playlists" class="lib-subtab-content active">
+                    <div class="playlists-grid" id="playlistsGrid">
+                        <!-- Dynamic Playlists -->
+                    </div>
+                    <div id="playlistDetailPanel" style="display:none; margin-top:20px;"></div>
+                </div>
+
+                <div id="lib-subtab-local" class="lib-subtab-content">
+                    <div class="local-tracks-list" id="localTracksList">
+                        <!-- Dynamic Local Imported Tracks -->
+                    </div>
+                </div>
+
+                <div id="lib-subtab-downloads" class="lib-subtab-content">
+                    <div class="downloads-queue-list" id="downloadsQueueList">
+                        <!-- Dynamic Downloads Injected -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Bottom Audio Player Footer Bar -->
+    <footer class="player-bar">
+        <div class="track-info">
+            <img src="cd_cover.svg" id="playerCover" class="track-cover" alt="Cover" onerror="this.onerror=null; this.src='cd_cover.svg'">
+            <div class="track-text">
+                <h4 id="playerTitle">Cybernetic Horizon</h4>
+                <p id="playerArtist">Arkaios Sound Lab</p>
+                <span class="badge-format" id="playerFormatBadge">FLAC Master</span>
             </div>
         </div>
-    </section>
 
-    <!-- Features Section -->
-    <section class="features-section" id="features">
-        <div class="section-header">
-            <h2>Características Principales</h2>
-            <p>Diseñado para ofrecer máxima calidad de sonido, descargas directas y la mejor experiencia multimedia en Android.</p>
-        </div>
-
-        <div class="features-grid">
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-compact-disc"></i></div>
-                <h3>Discoteca CD-TRCKAS & SSASS</h3>
-                <p>Acceso directo a la producción discográfica de KLMR con sus 28 tracks en calidad master, además de las colecciones de la Bóveda SSASS Musical y producciones de la comunidad.</p>
+        <div class="player-controls">
+            <div class="control-buttons">
+                <button onclick="toggleShuffle()" id="btnShuffle" title="Aleatorio"><i class="fa-solid fa-shuffle"></i></button>
+                <button onclick="prevTrack()" title="Anterior"><i class="fa-solid fa-backward-step"></i></button>
+                <button onclick="togglePlayPause()" id="playPauseBtn" class="play-main-btn" title="Reproducir/Pausar"><i class="fa-solid fa-play"></i></button>
+                <button onclick="nextTrack()" title="Siguiente"><i class="fa-solid fa-forward-step"></i></button>
+                <button onclick="toggleRepeat()" id="btnRepeat" title="Repetir"><i class="fa-solid fa-repeat"></i></button>
             </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-music"></i></div>
-                <h3>Archivos Directos sin DRM</h3>
-                <p>Las canciones se guardan como archivos de audio originales sin cifrar (<code>.mp3</code>, <code>.m4a</code>, <code>.flac</code>) en la carpeta <code>Música/SpotifyArkaios</code> de tu celular.</p>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
-                <h3>Motor de Búsqueda de YouTube (#1)</h3>
-                <p>Encuentra cualquier canción, remix o video de YouTube y YouTube Music en primer lugar con extractores de audio de alta fidelidad.</p>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-tower-broadcast"></i></div>
-                <h3>Radio FM en Vivo 24/7</h3>
-                <p>Sintoniza emisoras de radio FM globales y canales temáticos sin comerciales ni interrupciones publicitarias.</p>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-folder-open"></i></div>
-                <h3>Escáner de Audio Local</h3>
-                <p>Integración automática con todas las canciones almacenadas en la memoria interna y tarjeta SD de tu dispositivo Android.</p>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                <h3>100% Libre y Privado</h3>
-                <p>Sin muros de pago, sin suscripciones mensuales y sin recopilación de datos privados. Código transparente y libre.</p>
+            <div class="progress-container">
+                <span id="currentTime">0:00</span>
+                <input type="range" id="progressBar" value="0" min="0" max="100" oninput="seekAudio(this.value)">
+                <span id="totalDuration">3:34</span>
             </div>
         </div>
-    </section>
 
-    <!-- Installation Steps Section (Sin botón redundante) -->
-    <section class="install-section" id="install">
-        <div class="section-header">
-            <h2>¿Cómo Instalar en tu Android?</h2>
-            <p>Instalar la aplicación oficial de Spotify-Arkaios es rápido y seguro:</p>
-        </div>
-
-        <div class="steps-grid">
-            <div class="step-card">
-                <div class="step-number">1</div>
-                <h3>Descarga el archivo APK</h3>
-                <p>Usa el botón superior para descargar la última versión oficial directamente a tu teléfono.</p>
-            </div>
-            <div class="step-card">
-                <div class="step-number">2</div>
-                <h3>Permite la instalación</h3>
-                <p>Al abrir el archivo, si tu celular lo solicita, activa «Permitir instalar aplicaciones de esta fuente».</p>
-            </div>
-            <div class="step-card">
-                <div class="step-number">3</div>
-                <h3>¡Listo para escuchar!</h3>
-                <p>Abre Spotify-Arkaios y disfruta de tu música, descargas y discoteca comunitaria al instante.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="landing-footer">
-        <div class="footer-container">
-            <p>© 2026 Ecosistema ARKAIOS — Spotify-Arkaios APK Oficial</p>
-            <div class="footer-links">
-                <a href="https://github.com/djklmr2025/Spotify-Arkaios" target="_blank"><i class="fa-brands fa-github"></i> GitHub Repository</a>
-                <a href="https://github.com/djklmr2025/Spotify-Arkaios/releases" target="_blank"><i class="fa-solid fa-tag"></i> Releases Oficiales</a>
-                <a href="https://cd-trckas.vercel.app" target="_blank"><i class="fa-solid fa-compact-disc"></i> CD-TRCKAS</a>
+        <div class="extra-controls">
+            <button onclick="addCurrentTrackToPlaylist()" class="btn-player-dl" title="Añadir pista actual a Playlist"><i class="fa-solid fa-plus"></i></button>
+            <button onclick="downloadCurrentTrack()" class="btn-player-dl" title="Descargar Pista Actual"><i class="fa-solid fa-download"></i></button>
+            <div class="volume-box">
+                <i class="fa-solid fa-volume-high" id="volumeIcon" onclick="toggleMute()"></i>
+                <input type="range" id="volumeBar" value="80" min="0" max="100" oninput="setVolume(this.value)">
             </div>
         </div>
     </footer>
 
-    <!-- Script de Validación en Tiempo Real de la Última Versión en GitHub -->
-    <script>
-        async function validateLatestRelease() {
-            const repo = 'djklmr2025/Spotify-Arkaios';
-            const btn = document.getElementById('singleDownloadBtn');
-            const meta = document.getElementById('btnReleaseMeta');
-            const badge = document.getElementById('releaseVerificationBadge');
-            const headerTag = document.getElementById('headerVersionTag');
-            const heroTag = document.getElementById('heroVersionBadge');
-            const mockupName = document.getElementById('mockupFileName');
+    <!-- Modal Nativo para Playlists y Multimedia Personalizada -->
+    <div id="arkaiosCustomModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(5,8,15,0.82); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:20px;">
+        <div id="arkaiosModalContent" style="background:#0f172a; border:1px solid rgba(6,182,212,0.35); border-radius:16px; width:100%; max-width:480px; padding:24px; color:#f8fafc; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+        </div>
+    </div>
+    <div id="arkaiosToast" style="display:none; position:fixed; bottom:105px; right:24px; z-index:10000; background:linear-gradient(135deg,#06b6d4,#0284c7); color:#fff; padding:12px 20px; border-radius:12px; font-weight:600; font-size:0.9rem; box-shadow:0 10px 25px rgba(0,0,0,0.4);"></div>
 
-            try {
-                const res = await fetch('https://api.github.com/repos/' + repo + '/releases/latest');
-                if (!res.ok) throw new Error('API status: ' + res.status);
-                const data = await res.json();
-                const tag = data.tag_name || 'v2.1.0';
-                
-                // Buscar el asset de APK
-                const apkAsset = (data.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.apk'));
-                
-                if (apkAsset && apkAsset.browser_download_url) {
-                    btn.href = apkAsset.browser_download_url;
-                    const sizeMb = (apkAsset.size / (1024 * 1024)).toFixed(1);
-                    
-                    if (meta) meta.textContent = 'Versión ' + tag + ' • ' + sizeMb + ' MB (Última versión oficial)';
-                    if (headerTag) headerTag.textContent = tag + ' Oficial';
-                    if (heroTag) heroTag.innerHTML = '<span class="pulse-dot"></span> Última Versión Oficial • ' + tag;
-                    if (mockupName) mockupName.textContent = apkAsset.name;
-                    if (badge) {
-                        badge.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#22c55e;"></i> Validado en GitHub Releases: <strong>' + apkAsset.name + '</strong> (' + tag + ') es la versión más reciente.';
-                    }
-                }
-            } catch (err) {
-                console.warn('Verificación en vivo no disponible, usando binario verificado v2.1.0:', err);
-                if (badge) {
-                    badge.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#22c55e;"></i> Validado: Versión v2.1.0 oficial verificada y lista para descargar.';
-                }
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', validateLatestRelease);
-    </script>
-
+    <script src="cd_trckas_catalog.js"></script>
+    <script src="infraction_public_playlists.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>

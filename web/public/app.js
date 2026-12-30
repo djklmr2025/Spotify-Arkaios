@@ -12,9 +12,82 @@ let isShuffle = false;
 let isRepeat = false;
 let currentSourceFilter = 'ALL';
 
+// Track Registry: guarantees every track rendered anywhere has a stable ID for Add-to-Playlist
+const trackRegistry = new Map();
+function escapeJsAttr(str = '') {
+    return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+function escapeHtml(str = '') {
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function registerTrack(track) {
+    if (!track) return '';
+    if (!track.id) {
+        const base = `${track.title || 'track'}_${track.artist || 'ark'}_${track.streamUrl || track.url || track.videoId || track.number || ''}`;
+        let hash = 0;
+        for (let i = 0; i < base.length; i++) {
+            hash = ((hash << 5) - hash) + base.charCodeAt(i);
+            hash |= 0;
+        }
+        track.id = `trk_${Math.abs(hash).toString(36)}`;
+    }
+    const id = String(track.id);
+    trackRegistry.set(id, track);
+    return id;
+}
+
+function notifyNativePlayback(playing) {
+    const track = currentTrackList[currentTrackIndex];
+    const title = track?.title || document.getElementById('playerTitle')?.textContent || 'Spotify-Arkaios';
+    const artist = track?.artist || document.getElementById('playerArtist')?.textContent || 'Audio';
+    try {
+        if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.updatePlaybackState === 'function') {
+            window.AndroidAudioBridge.updatePlaybackState(title, artist, Boolean(playing));
+        }
+    } catch (e) {}
+    try {
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+            if (typeof MediaMetadata !== 'undefined' && track) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: title,
+                    artist: artist,
+                    album: track.album || 'Spotify-Arkaios',
+                    artwork: [{ src: track.cover || 'cd_cover.svg', sizes: '512x512', type: 'image/png' }]
+                });
+            }
+        }
+    } catch (e) {}
+}
+
+function initMediaSessionHandlers() {
+    try {
+        if (!('mediaSession' in navigator)) return;
+        navigator.mediaSession.setActionHandler('play', () => {
+            if (!isPlaying) togglePlayPause();
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+            if (isPlaying) togglePlayPause();
+        });
+        navigator.mediaSession.setActionHandler('previoustrack', () => prevTrack());
+        navigator.mediaSession.setActionHandler('nexttrack', () => nextTrack());
+    } catch (e) {}
+}
+
+function addCurrentTrackToPlaylist() {
+    const track = currentTrackList[currentTrackIndex];
+    if (!track) {
+        showArkaiosToast('Reproduce o selecciona una pista primero.');
+        return;
+    }
+    const id = registerTrack(track);
+    showAddToPlaylistModal(id);
+}
+
 // Local Storage Collections
 let customPlaylists = JSON.parse(localStorage.getItem('arkaios_playlists') || '[]');
 let importedLocalTracks = [];
+let openPlaylistIndex = -1;
 
 const featuredAlbums = [
     { id: 'cd_trckas_official', title: 'CD TRCKAS (28 Tracks Oficial)', artist: 'KLMR', cover: 'cd_cover.svg', tracksCount: 28, isCdTrckas: true },
@@ -24,14 +97,14 @@ const featuredAlbums = [
     { id: 'al_04', title: 'Google Drive 5TB Cloud Vault', artist: 'ARKAIOS Sovereign Node', cover: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600', tracksCount: 5000 }
 ];
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await initCdTrckasModule();
     checkDaemonStatus();
     loadHomeData();
-    loadRadioStations();
     loadPublicInfractionLibrary();
     loadSavedLocalTracks();
     renderPlaylists();
-    initCdTrckasModule();
+    initMediaSessionHandlers();
 
     audioPlayer.addEventListener('timeupdate', updateProgress);
     audioPlayer.addEventListener('ended', onTrackEnded);
@@ -39,14 +112,17 @@ document.addEventListener('DOMContentLoaded', () => {
     audioPlayer.addEventListener('play', () => {
         isPlaying = true;
         updatePlayPauseButton();
+        notifyNativePlayback(true);
     });
     audioPlayer.addEventListener('playing', () => {
         isPlaying = true;
         updatePlayPauseButton();
+        notifyNativePlayback(true);
     });
     audioPlayer.addEventListener('pause', () => {
         isPlaying = false;
         updatePlayPauseButton();
+        notifyNativePlayback(false);
     });
     audioPlayer.addEventListener('error', (e) => {
         const err = audioPlayer.error;
@@ -82,15 +158,13 @@ function handleAudioPlaybackError() {
                 .catch(() => {});
         }).catch(e => console.error('[FALLBACK] Error CD-TRCKAS remoto:', e));
     } else if (track.drive_file_id) {
-        if (!audioPlayer.src.includes('spotify-arkaios.vercel.app/api/stream')) {
-            const proxyUrl = `https://spotify-arkaios.vercel.app/api/stream?id=${track.drive_file_id}`;
-            console.log('[FALLBACK] Intentando proxy serverless Vercel:', proxyUrl);
-            audioPlayer.src = proxyUrl;
-            audioPlayer.play().then(() => {
-                isPlaying = true;
-                updatePlayPauseButton();
-            }).catch(e2 => console.error('[FALLBACK] Proxy Vercel también falló:', e2));
-        }
+        const proxyUrl = `https://spotify-arkaios.vercel.app/api/stream?id=${track.drive_file_id}`;
+        console.log('[FALLBACK] Rescate definitivo con proxy Vercel:', proxyUrl);
+        audioPlayer.src = proxyUrl;
+        audioPlayer.play().then(() => {
+            isPlaying = true;
+            updatePlayPauseButton();
+        }).catch(e2 => console.error('[FALLBACK] Proxy Vercel también falló:', e2));
     }
 }
 
@@ -114,12 +188,11 @@ function switchTab(tabId) {
 }
 
 function switchLibrarySubtab(subtabId) {
-    document.querySelectorAll('.subtab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.subtab-btn').forEach(btn => {
+        const ds = btn.getAttribute('data-subtab');
+        btn.classList.toggle('active', ds ? ds === subtabId : btn.textContent.toLowerCase().includes(subtabId));
+    });
     document.querySelectorAll('.lib-subtab-content').forEach(c => c.classList.remove('active'));
-
-    const btnTarget = Array.from(document.querySelectorAll('.subtab-btn')).find(b => b.textContent.toLowerCase().includes(subtabId));
-    if (btnTarget) btnTarget.classList.add('active');
-    
     const targetContent = document.getElementById(`lib-subtab-${subtabId}`);
     if (targetContent) targetContent.classList.add('active');
 }
@@ -178,48 +251,21 @@ function renderHomeTracks(tracks) {
     const container = document.getElementById('homeTracksList');
     if (!container) return;
     const trackItems = (tracks && tracks.length > 0) ? tracks : (cdTrckasState?.currentTracks || []);
-    container.innerHTML = `<div class="tracks-grid">` + trackItems.map((t, idx) => `
+    container.innerHTML = `<div class="tracks-grid">` + trackItems.map((t, idx) => {
+        const tid = registerTrack(t);
+        return `
         <div class="track-item-card">
-            <img src="${t.cover || 'cd_cover.svg'}" alt="${t.title}" onerror="this.onerror=null; this.src='cd_cover.svg';">
-            <h4>${t.title}</h4>
-            <p>${t.artist} • <span style="color:var(--cyan-light);">${t.genre || 'Pista HQ'}</span></p>
+            <img src="${t.cover || 'cd_cover.svg'}" alt="${escapeHtml(t.title)}" onerror="this.onerror=null; this.src='cd_cover.svg';">
+            <h4>${escapeHtml(t.title)}</h4>
+            <p>${escapeHtml(t.artist)} • <span style="color:var(--cyan-light);">${escapeHtml(t.genre || 'Pista HQ')}</span></p>
             <div class="track-actions">
                 <button class="btn-track-play" onclick="playTrackFromList(${idx})"><i class="fa-solid fa-play"></i> Escuchar</button>
-                <button class="btn-track-download" onclick="requestDownload('${t.title}', '${t.artist}', '${t.url || ''}')"><i class="fa-solid fa-download"></i></button>
+                <button class="btn-track-download" title="Añadir a Playlist" onclick="showAddToPlaylistModal('${escapeJsAttr(tid)}')"><i class="fa-solid fa-plus"></i></button>
+                <button class="btn-track-download" title="Descargar" onclick="requestDownload('${escapeJsAttr(t.title)}', '${escapeJsAttr(t.artist)}', '${escapeJsAttr(t.url || '')}')"><i class="fa-solid fa-download"></i></button>
             </div>
         </div>
-    `).join('') + `</div>`;
-}
-
-async function loadRadioStations() {
-    try {
-        const res = await fetch(`${API_BASE}/radio`);
-        const data = await res.json();
-        const stations = data.stations || [];
-
-        const homeGrid = document.getElementById('homeRadioGrid');
-        const fullGrid = document.getElementById('radioFullGrid');
-
-        const html = stations.map(s => `
-            <div class="radio-card">
-                <div class="radio-card-header">
-                    <img src="${s.cover}" alt="${s.name}">
-                    <div>
-                        <h4>${s.name}</h4>
-                        <p>${s.genre} • ${s.listeners}</p>
-                    </div>
-                </div>
-                <button class="btn-radio-play" onclick="playRadioStream('${s.streamUrl}', '${s.name}', '${s.genre}', '${s.cover}')">
-                    <i class="fa-solid fa-tower-broadcast"></i> Sintonizar En Vivo
-                </button>
-            </div>
-        `).join('');
-
-        if (homeGrid) homeGrid.innerHTML = html;
-        if (fullGrid) fullGrid.innerHTML = html;
-    } catch (e) {
-        console.error('Error cargando radios:', e);
-    }
+    `;
+    }).join('') + `</div>`;
 }
 
 // Multi-Source Realtime Search
@@ -246,153 +292,214 @@ function setSourceFilter(source, btnEl) {
 }
 
 async function executeMultiSourceSearch() {
-    const query = document.getElementById('searchTabInput').value.trim();
+    const query = (document.getElementById('searchTabInput')?.value || '').trim();
     if (!query) return;
 
     const resultsHeader = document.getElementById('searchResultsHeader');
     const resultsGrid = document.getElementById('searchResultsGrid');
+    const filter = currentSourceFilter || 'ALL';
 
-    resultsHeader.innerHTML = `<span><i class="fa-solid fa-spinner fa-spin"></i> Buscando "${query}" en tiempo real y catálogo maestro...</span>`;
+    resultsHeader.innerHTML = `<span><i class="fa-solid fa-spinner fa-spin"></i> Buscando "${escapeHtml(query)}" (${filter})...</span>`;
     resultsGrid.innerHTML = '';
 
     let results = [];
-    let sourceLabel = 'Catálogo Offline & CD-TRCKAS';
+    const activeLabels = [];
 
-    // 1. Intento con demonio local si está en ejecución
-    try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2000);
-        const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (res.ok) {
-            const data = await res.json();
-            if (data && data.results && data.results.length > 0) {
-                results = data.results;
-                sourceLabel = data.source || 'Demonio Local Arkaios';
+    // 1. Búsqueda Multi-API ONLINE (independiente del NAS/demonio local)
+    if (['ALL', 'TIDAL', 'AUDIUS', 'JAMENDO', 'ITUNES'].includes(filter)) {
+        let fetchedOnline = false;
+        const searchOrigin = 'https://spotify-arkaios.vercel.app';
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 7000);
+            const res = await fetch(`${searchOrigin}/api/search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(filter)}`, { signal: controller.signal });
+            clearTimeout(timeoutId);
+            if (res.ok) {
+                const data = await res.json();
+                if (data && Array.isArray(data.results) && data.results.length > 0) {
+                    results.push(...data.results);
+                    const s = data.sources || {};
+                    const parts = Object.entries(s).filter(([, c]) => c > 0).map(([k, c]) => `${k}: ${c}`);
+                    activeLabels.push(parts.length ? parts.join(' • ') : 'APIs Online');
+                    fetchedOnline = true;
+                }
             }
+        } catch (e) {
+            console.warn('[SEARCH] Fallback directo a APIs desde cliente:', e.message);
         }
-    } catch (e) {
-        // Demonio local en standby - proceder inmediatamente con búsqueda nativa
+
+        // Respaldo directo cliente si la función serverless no respondió
+        if (!fetchedOnline && navigator.onLine) {
+            const jobs = [];
+            if (filter === 'ALL' || filter === 'AUDIUS') {
+                jobs.push((async () => {
+                    try {
+                        const r = await fetch(`https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=ArkaiosTify`);
+                        if (!r.ok) return;
+                        const j = await r.json();
+                        (j.data || []).slice(0, 12).forEach(item => {
+                            if (!item.id) return;
+                            const stream = `https://discoveryprovider.audius.co/v1/tracks/${item.id}/stream?app_name=ArkaiosTify`;
+                            results.push({
+                                id: `aud_${item.id}`,
+                                title: item.title || 'Audius Track',
+                                artist: item.user?.name || 'Artista Audius',
+                                album: 'Audius 320kbps',
+                                genre: item.genre || 'Audius',
+                                cover: item.artwork?.['480x480'] || 'cd_cover.svg',
+                                url: stream,
+                                streamUrl: stream,
+                                format: 'MP3 320k',
+                                source: 'AUDIUS'
+                            });
+                        });
+                        activeLabels.push('Audius');
+                    } catch (_) {}
+                })());
+            }
+            if (filter === 'ALL' || filter === 'ITUNES' || filter === 'TIDAL') {
+                jobs.push((async () => {
+                    try {
+                        const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=12`);
+                        if (!r.ok) return;
+                        const j = await r.json();
+                        (j.results || []).forEach(item => {
+                            results.push({
+                                id: `itu_${item.trackId || item.collectionId}`,
+                                title: item.trackName || item.collectionName,
+                                artist: item.artistName,
+                                album: item.collectionName || 'Catálogo Global',
+                                genre: item.primaryGenreName || 'Global',
+                                cover: item.artworkUrl100 ? item.artworkUrl100.replace('100x100bb', '600x600bb') : 'cd_cover.svg',
+                                url: item.previewUrl,
+                                streamUrl: item.previewUrl,
+                                format: 'AAC HQ',
+                                source: 'ITUNES'
+                            });
+                        });
+                        activeLabels.push('iTunes');
+                    } catch (_) {}
+                })());
+            }
+            await Promise.all(jobs);
+        }
     }
 
-    // 2. Si no hay respuesta del demonio local, buscar en los catálogos integrados
-    if (results.length === 0) {
+    // 2. Búsqueda en NAS / Demonio Local y Catálogo CD-TRCKAS / SSASS
+    if (filter === 'NAS' || filter === 'ALL') {
         const qLower = query.toLowerCase();
+        if (filter === 'NAS') {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1800);
+                const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+                clearTimeout(timeoutId);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.results?.length) {
+                        results.push(...data.results.map(r => ({ ...r, source: 'NAS' })));
+                        activeLabels.push(`NAS Local: ${data.results.length}`);
+                    }
+                }
+            } catch (_) {}
+        }
 
-        // Buscar en álbumes y pistas de CD-TRCKAS
+        let cdCount = 0;
         if (cdTrckasState && cdTrckasState.allAlbums) {
             cdTrckasState.allAlbums.forEach(al => {
                 (al.tracks || []).forEach(tr => {
+                    if (cdCount >= 40) return;
                     const match = (tr.title && tr.title.toLowerCase().includes(qLower)) ||
                                   (tr.artist && tr.artist.toLowerCase().includes(qLower)) ||
                                   (tr.genre && tr.genre.toLowerCase().includes(qLower)) ||
                                   (al.title && al.title.toLowerCase().includes(qLower));
                     if (match) {
+                        cdCount++;
                         results.push({
-                            title: tr.title,
+                            ...tr,
+                            id: tr.id ? `cd_${al.id}_${tr.id}` : `cd_${al.id}_${cdCount}`,
+                            album_id: al.id,
                             artist: tr.artist || al.artist || 'DJ KLMR',
                             genre: tr.genre || 'CD-TRCKAS Master',
-                            cover: tr.cover || 'cd_cover.svg',
-                            url: tr.stream_url || tr.audio_url || tr.url || '',
-                            streamUrl: tr.stream_url || tr.audio_url || tr.url || '',
-                            format: tr.format || 'FLAC/MP3',
+                            cover: tr.cover || al.cover || 'cd_cover.svg',
+                            format: tr.format || 'MP3/FLAC',
                             source: 'CD-TRCKAS'
                         });
                     }
                 });
             });
+            if (cdCount > 0) activeLabels.push(`CD-TRCKAS: ${cdCount}`);
         }
+    }
 
-        // Buscar en Biblioteca Pública Infraction
+    // 3. Biblioteca Infraction (YouTube Oficial Embed)
+    if (filter === 'INFRACTION' || filter === 'ALL') {
+        const qLower = query.toLowerCase();
+        let infCount = 0;
         if (publicInfractionData && publicInfractionData.sampleTracks) {
             publicInfractionData.sampleTracks.forEach(tr => {
                 const match = (tr.title && tr.title.toLowerCase().includes(qLower)) ||
                               (tr.artist && tr.artist.toLowerCase().includes(qLower)) ||
                               (tr.genre && tr.genre.toLowerCase().includes(qLower));
                 if (match) {
+                    infCount++;
                     results.push({
-                        title: tr.title,
+                        ...tr,
+                        id: tr.id || `infr_${tr.videoId}`,
                         artist: tr.artist || 'Ivan Malkov (Infraction)',
-                        genre: tr.genre || 'Royalty Free',
-                        cover: 'album_default.svg',
-                        url: tr.url || tr.streamUrl || '',
-                        streamUrl: tr.url || tr.streamUrl || '',
-                        format: 'MP3',
-                        source: 'Infraction Library'
+                        genre: tr.genre || 'Infraction Oficial',
+                        cover: tr.coverUrl || `https://i.ytimg.com/vi/${tr.videoId}/hqdefault.jpg`,
+                        playbackMode: 'YOUTUBE_OFFICIAL_EMBED',
+                        format: 'YT Embed',
+                        source: 'INFRACTION'
                     });
                 }
             });
+            if (infCount > 0) activeLabels.push(`Infraction: ${infCount}`);
         }
-
-        // 3. Si hay conexión a internet y pocos resultados, consultar motor en tiempo real
-        if (results.length < 5 && navigator.onLine) {
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 3500);
-                const itunesRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=20`, { signal: controller.signal });
-                clearTimeout(timeoutId);
-                if (itunesRes.ok) {
-                    const itunesData = await itunesRes.json();
-                    (itunesData.results || []).forEach(item => {
-                        results.push({
-                            title: item.trackName || item.collectionName,
-                            artist: item.artistName,
-                            genre: item.primaryGenreName || 'Mundial',
-                            cover: item.artworkUrl100 ? item.artworkUrl100.replace('100x100bb', '600x600bb') : 'album_default.svg',
-                            url: item.previewUrl,
-                            streamUrl: item.previewUrl,
-                            format: 'HQ Stream',
-                            source: 'En Tiempo Real'
-                        });
-                    });
-                    if (results.length > 0) sourceLabel = 'En Tiempo Real & Catálogo CD-TRCKAS';
-                }
-            } catch (itErr) {
-                // Modo sin conexión silencioso
-            }
-        }
-    }
-
-    // Filtrado por chip
-    if (currentSourceFilter === 'YT') {
-        const f = results.filter(r => (r.genre || '').includes('YouTube') || (r.source || '').includes('YouTube'));
-        if (f.length > 0) results = f;
-    } else if (currentSourceFilter === 'TIDAL') {
-        const f = results.filter(r => (r.genre || '').includes('TIDAL') || (r.source || '').includes('TIDAL'));
-        if (f.length > 0) results = f;
-    } else if (currentSourceFilter === 'AUDIUS') {
-        const f = results.filter(r => (r.genre || '').includes('Audius') || (r.source || '').includes('CD-TRCKAS'));
-        if (f.length > 0) results = f;
     }
 
     currentTrackList = results;
+    const sourceLabel = activeLabels.length ? activeLabels.join(' | ') : 'Catálogos Conectados';
 
     if (results.length === 0) {
-        resultsHeader.innerHTML = `<span>Búsqueda finalizada para "<strong>${query}</strong>":</span>`;
+        resultsHeader.innerHTML = `<span>Sin resultados para "<strong>${escapeHtml(query)}</strong>" en ${escapeHtml(filter)}:</span>`;
         resultsGrid.innerHTML = `
             <div style="grid-column:1/-1; padding:40px; text-align:center; color:var(--text-muted);">
                 <i class="fa-solid fa-compact-disc" style="font-size:2.5rem; color:var(--cyan-light); margin-bottom:14px; display:block;"></i>
                 <h4 style="color:#f8fafc; margin-bottom:8px;">No se encontraron canciones</h4>
-                <p style="font-size:0.9rem;">Prueba buscando "KLMR", "Baila", o revisa los 28 temas en la pestaña CD-TRCKAS.</p>
+                <p style="font-size:0.9rem;">Prueba con otro término o selecciona "Todo Online" / "Audius" / "TIDAL / Deezer".</p>
             </div>
         `;
         return;
     }
 
-    resultsHeader.innerHTML = `<span>Se encontraron <strong>${results.length} resultados</strong> para "${query}" (${sourceLabel}):</span>`;
+    resultsHeader.innerHTML = `<span><strong>${results.length} resultados</strong> para "${escapeHtml(query)}" (${escapeHtml(sourceLabel)})</span>`;
 
-    resultsGrid.innerHTML = results.map((t, idx) => `
+    resultsGrid.innerHTML = results.map((t, idx) => {
+        const tid = registerTrack(t);
+        const isYt = t.playbackMode === 'YOUTUBE_OFFICIAL_EMBED' && t.videoId;
+        const playAction = isYt
+            ? `playOfficialYouTubeTrack('${escapeJsAttr(t.videoId)}', '${escapeJsAttr(t.title)}', '${escapeJsAttr(t.url || '')}')`
+            : `playTrackFromList(${idx})`;
+        const srcBadge = t.source === 'TIDAL' ? '#1db954' : (t.source === 'AUDIUS' ? '#a855f7' : 'var(--cyan-light)');
+        return `
         <div class="track-item-card">
-            <img src="${t.cover || 'cd_cover.svg'}" alt="${t.title}" onerror="this.onerror=null; this.src='cd_cover.svg';">
-            <h4>${t.title}</h4>
-            <p>${t.artist}</p>
-            <span style="font-size:0.75rem; color:var(--cyan-light); font-weight:700;">${t.genre || 'Pista Master'} • ${t.format || 'MP3'}</span>
+            <div style="position:relative;">
+                <img src="${t.cover || 'cd_cover.svg'}" alt="${escapeHtml(t.title)}" onerror="this.onerror=null; this.src='cd_cover.svg';">
+                <span class="track-source-pill" style="border-color:${srcBadge}; color:${srcBadge};">${escapeHtml(t.source || 'ONLINE')}</span>
+            </div>
+            <h4>${escapeHtml(t.title)}</h4>
+            <p>${escapeHtml(t.artist)}</p>
+            <span style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">${escapeHtml(t.genre || 'Audio HQ')} • ${escapeHtml(t.format || 'MP3')} ${t.duration ? '• ' + escapeHtml(t.duration) : ''}</span>
             <div class="track-actions">
-                <button class="btn-track-play" onclick="playTrackFromList(${idx})"><i class="fa-solid fa-play"></i> Escuchar</button>
-                <button class="btn-track-download" onclick="requestDownload('${t.title}', '${t.artist}', '${t.url || ''}')"><i class="fa-solid fa-download"></i></button>
+                <button class="btn-track-play" onclick="${playAction}"><i class="fa-solid fa-play"></i> Escuchar</button>
+                <button class="btn-track-download" title="Añadir a Playlist" onclick="showAddToPlaylistModal('${escapeJsAttr(tid)}')"><i class="fa-solid fa-plus"></i></button>
+                ${!isYt ? `<button class="btn-track-download" title="Descargar" onclick="requestDownload('${escapeJsAttr(t.title)}', '${escapeJsAttr(t.artist)}', '${escapeJsAttr(t.streamUrl || t.url || '')}')"><i class="fa-solid fa-download"></i></button>` : ''}
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 // Audio Player Execution Engine
@@ -502,12 +609,11 @@ const AudioPrecacheManager = (function() {
 
     function getDirectStreamUrl(track) {
         if (!track) return '';
+        if (track.proxy_stream_url) return track.proxy_stream_url;
+        if (track.drive_file_id) return `https://spotify-arkaios.vercel.app/api/stream?id=${track.drive_file_id}`;
         const isCdTrckas = (track.album_id === 'cd_trckas_official') || 
                            (track.album && track.album.toLowerCase().includes('cd trckas'));
         const padNum = track.number ? String(track.number).padStart(2, '0') : null;
-        if (track.drive_file_id) {
-            return `https://drive.usercontent.google.com/download?id=${track.drive_file_id}&export=download`;
-        }
         if (isCdTrckas && padNum) {
             return `https://cd-trckas.vercel.app/plataforma/audio/${padNum}.mp3`;
         }
@@ -587,6 +693,10 @@ async function loadTrackToPlayer(track, autoPlay = true) {
     if (!track) return;
     document.getElementById('playerTitle').textContent = track.title || 'Desconocido';
     document.getElementById('playerArtist').textContent = track.artist || 'KLMR';
+    const formatBadge = document.getElementById('playerFormatBadge');
+    if (formatBadge) {
+        formatBadge.textContent = track.format || track.source || 'HQ AUDIO';
+    }
     const coverEl = document.getElementById('playerCover');
     if (coverEl) {
         coverEl.onerror = function() { this.src = 'cd_cover.svg'; };
@@ -604,20 +714,25 @@ async function loadTrackToPlayer(track, autoPlay = true) {
     if (cachedUrl) {
         streamSrc = cachedUrl;
         console.log('[PLAYER] ⚡ Reproducción instantánea (0ms) desde caché:', track.title);
-    } else if (isCdTrckasAlbum && padNum && parseInt(padNum, 10) >= 1 && parseInt(padNum, 10) <= 28) {
-        streamSrc = window.location.protocol.startsWith('http')
-            ? `https://spotify-arkaios.vercel.app/local-sdcard/Music/CD-TRCKAS/${padNum}.mp3`
-            : `file:///sdcard/Music/CD-TRCKAS/${padNum}.mp3`;
+    } else if (track.id && String(track.id).startsWith('local_') && (!track.streamUrl || String(track.streamUrl).startsWith('blob:'))) {
+        const localHit = importedLocalTracks.find(t => String(t.id) === String(track.id));
+        if (localHit?.blob) {
+            streamSrc = URL.createObjectURL(localHit.blob);
+            localHit.streamUrl = streamSrc;
+            localHit.url = streamSrc;
+        } else {
+            streamSrc = track.streamUrl || track.url || '';
+        }
+    } else if (track.proxy_stream_url) {
+        streamSrc = track.proxy_stream_url;
     } else if (track.drive_file_id) {
-        streamSrc = `https://drive.usercontent.google.com/download?id=${track.drive_file_id}&export=download`;
+        streamSrc = `https://spotify-arkaios.vercel.app/api/stream?id=${track.drive_file_id}`;
+    } else if (isCdTrckasAlbum && padNum && parseInt(padNum, 10) >= 1 && parseInt(padNum, 10) <= 28) {
+        streamSrc = `https://cd-trckas.vercel.app/plataforma/audio/${padNum}.mp3`;
     } else if (track.streamUrl) {
         streamSrc = track.streamUrl;
     } else if (track.stream_url) {
         streamSrc = track.stream_url;
-    } else if (track.proxy_stream_url) {
-        streamSrc = track.proxy_stream_url;
-    } else if (track.static_stream_url) {
-        streamSrc = track.static_stream_url;
     } else {
         streamSrc = track.url || track.audio_url || '';
     }
@@ -663,32 +778,47 @@ async function loadTrackToPlayer(track, autoPlay = true) {
 }
 
 function playHeroTrack() {
-    playCdTrckasOfficialAlbum();
-}
-
-function playRadioStream(streamUrl, name, genre, cover) {
-    document.getElementById('playerTitle').textContent = name;
-    document.getElementById('playerArtist').textContent = `📻 Radio En Vivo (${genre})`;
-    const radCoverEl = document.getElementById('playerCover');
-    if (radCoverEl) {
-        radCoverEl.onerror = function() { this.src = 'album_default.svg'; };
-        radCoverEl.src = cover || 'album_default.svg';
+    if (currentTrackList && currentTrackList.length > 0) {
+        playTrackFromList(currentTrackIndex >= 0 ? currentTrackIndex : 0);
+    } else {
+        playCdTrckasOfficialAlbum();
     }
-    document.getElementById('playerFormatBadge').textContent = 'RADIO 24/7';
-
-    audioPlayer.src = streamUrl;
-    audioPlayer.play();
-    isPlaying = true;
-    updatePlayPauseButton();
 }
 
 function togglePlayPause() {
-    if (!audioPlayer.src) return;
+    if (!audioPlayer.src || audioPlayer.src === window.location.href || audioPlayer.src.endsWith('/index.html')) {
+        if (!currentTrackList || currentTrackList.length === 0) {
+            if (cdTrckasState.allAlbums && cdTrckasState.allAlbums.length > 0) {
+                currentTrackList = cdTrckasState.allAlbums[0].tracks || [];
+            }
+        }
+        if (currentTrackList && currentTrackList.length > 0) {
+            playTrackFromList(currentTrackIndex >= 0 ? currentTrackIndex : 0);
+            return;
+        }
+    }
+    if (!audioPlayer.src || audioPlayer.src === '' || audioPlayer.src.endsWith('/')) {
+        if (currentTrackList && currentTrackList.length > 0) {
+            playTrackFromList(currentTrackIndex >= 0 ? currentTrackIndex : 0);
+            return;
+        } else if (cdTrckasState.allAlbums && cdTrckasState.allAlbums[0] && cdTrckasState.allAlbums[0].tracks) {
+            currentTrackList = cdTrckasState.allAlbums[0].tracks;
+            currentTrackIndex = 0;
+            playTrackFromList(0);
+            return;
+        }
+    }
     if (isPlaying) {
         audioPlayer.pause();
         isPlaying = false;
     } else {
-        audioPlayer.play();
+        const p = audioPlayer.play();
+        if (p !== undefined) {
+            p.catch(err => {
+                console.warn('[PLAYER] Error al reanudar:', err);
+                handleAudioPlaybackError();
+            });
+        }
         isPlaying = true;
     }
     updatePlayPauseButton();
@@ -856,33 +986,78 @@ function triggerLocalFilesImport() {
     }
 }
 
+function scanDeviceMusicLibrary() {
+    if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.scanDeviceMusic === 'function') {
+        showArkaiosToast('Escaneando música del teléfono...');
+        window.AndroidAudioBridge.scanDeviceMusic();
+    } else {
+        triggerLocalFilesImport();
+    }
+}
+
+window.onNativeMusicScanned = function(tracks) {
+    if (!Array.isArray(tracks) || tracks.length === 0) {
+        showArkaiosToast('No se encontraron archivos de música en el teléfono.');
+        return;
+    }
+    const existingIds = new Set(importedLocalTracks.map(t => String(t.id)));
+    let added = 0;
+    tracks.forEach(tr => {
+        if (!tr || !tr.id) return;
+        registerTrack(tr);
+        if (!existingIds.has(String(tr.id))) {
+            importedLocalTracks.push(tr);
+            existingIds.add(String(tr.id));
+            added++;
+        }
+    });
+    renderLocalTracks();
+    switchTab('library');
+    switchLibrarySubtab('local');
+    showArkaiosToast(`✔ ${added} pista(s) nuevas importadas de tu teléfono (${tracks.length} detectadas).`);
+};
+
+window.onNativeMusicPermissionDenied = function() {
+    showArkaiosToast('Permiso de audio denegado. Actívalo en Ajustes o usa "Elegir Archivos".');
+};
+
 async function handleLocalFilesSelected(event) {
     const files = Array.from(event.target.files || []);
     if (files.length === 0) return;
 
+    let okCount = 0;
     for (const file of files) {
-        const ext = (file.name.split('.').pop() || 'MP3').toUpperCase();
-        const objectUrl = URL.createObjectURL(file);
-        const trackObj = {
-            id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-            title: file.name.replace(/\.[^/.]+$/, ""),
-            artist: 'Mi Biblioteca Local',
-            album: 'Almacenamiento Dispositivo',
-            url: objectUrl,
-            streamUrl: objectUrl,
-            cover: 'cd_cover.svg',
-            genre: '📁 Local ' + ext,
-            format: ext,
-            blob: file
-        };
-        importedLocalTracks.push(trackObj);
-        await UserMediaDB.saveTrack(trackObj);
+        try {
+            const ext = (file.name.split('.').pop() || 'MP3').toUpperCase();
+            const buf = await file.arrayBuffer();
+            const safeBlob = new Blob([buf], { type: file.type || 'audio/mpeg' });
+            const objectUrl = URL.createObjectURL(safeBlob);
+            const trackObj = {
+                id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                title: file.name.replace(/\.[^/.]+$/, ""),
+                artist: 'Mi Biblioteca Local',
+                album: 'Almacenamiento Dispositivo',
+                url: objectUrl,
+                streamUrl: objectUrl,
+                cover: 'cd_cover.svg',
+                genre: 'Local ' + ext,
+                format: ext,
+                source: 'LOCAL',
+                blob: safeBlob
+            };
+            registerTrack(trackObj);
+            importedLocalTracks.push(trackObj);
+            await UserMediaDB.saveTrack(trackObj);
+            okCount++;
+        } catch (err) {
+            console.warn('Error importando archivo local:', file.name, err);
+        }
     }
 
     renderLocalTracks();
     switchTab('library');
     switchLibrarySubtab('local');
-    showArkaiosToast(`✔ Se importaron ${files.length} pista(s) a tu biblioteca.`);
+    showArkaiosToast(`✔ Se importaron ${okCount} pista(s) a tu biblioteca.`);
 }
 
 function renderLocalTracks() {
@@ -1146,6 +1321,7 @@ function renderPublicTracks(tracksToRender = null) {
     }
 
     container.innerHTML = tracks.map(t => {
+        registerTrack(t);
         const isFav = infrFavorites.includes(t.videoId);
         const thumb = t.coverUrl || t.thumbnailUrl || `https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg`;
         const vUrl = t.originalUrl || t.videoUrl || `https://www.youtube.com/watch?v=${t.videoId}`;
@@ -1330,24 +1506,88 @@ function closeEmbeddedPlayer() {
 // ==========================================
 function renderPlaylists() {
     const container = document.getElementById('playlistsGrid');
+    const detailPanel = document.getElementById('playlistDetailPanel');
     if (!container) return;
 
     if (customPlaylists.length === 0) {
-        container.innerHTML = `<p style="grid-column:1/-1; padding:20px; text-align:center; color:var(--text-muted);">Aún no has creado playlists personalizadas. Pulsa "Nueva Playlist".</p>`;
+        container.innerHTML = `<p style="grid-column:1/-1; padding:20px; text-align:center; color:var(--text-muted);">Aún no has creado playlists personalizadas. Pulsa "Nueva Playlist" o el botón "+" en cualquier canción.</p>`;
+        if (detailPanel) detailPanel.style.display = 'none';
         return;
     }
 
     container.innerHTML = customPlaylists.map((pl, idx) => `
-        <div class="track-item-card" style="cursor:pointer;" onclick="playPlaylist(${idx})">
-            <img src="${pl.cover || 'cd_cover.svg'}" alt="${pl.name}" onerror="this.onerror=null; this.src='cd_cover.svg';">
-            <h4>${pl.name}</h4>
+        <div class="track-item-card ${openPlaylistIndex === idx ? 'playlist-active-card' : ''}" style="cursor:pointer;" onclick="openPlaylistDetail(${idx})">
+            <img src="${pl.cover || 'cd_cover.svg'}" alt="${escapeHtml(pl.name)}" onerror="this.onerror=null; this.src='cd_cover.svg';">
+            <h4>${escapeHtml(pl.name)}</h4>
             <p>${(pl.tracks || []).length} pistas • Playlist Personalizada</p>
             <div class="track-actions" style="margin-top:8px;">
                 <button class="btn-track-play" onclick="event.stopPropagation(); playPlaylist(${idx})"><i class="fa-solid fa-play"></i> Reproducir</button>
+                <button class="btn-track-download" title="Ver pistas" onclick="event.stopPropagation(); openPlaylistDetail(${idx})"><i class="fa-solid fa-list"></i></button>
                 <button class="btn-track-download" title="Eliminar" onclick="event.stopPropagation(); deletePlaylist(${idx})"><i class="fa-solid fa-trash"></i></button>
             </div>
         </div>
     `).join('');
+
+    if (detailPanel && openPlaylistIndex >= 0 && customPlaylists[openPlaylistIndex]) {
+        const pl = customPlaylists[openPlaylistIndex];
+        const tracks = pl.tracks || [];
+        detailPanel.style.display = 'block';
+        detailPanel.innerHTML = `
+            <div class="cd-tracklist-section" style="padding:18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                    <div>
+                        <h3 style="margin:0; font-size:1.15rem;"><i class="fa-solid fa-list-music" style="color:var(--spotify-green, #1db954);"></i> ${escapeHtml(pl.name)}</h3>
+                        <p style="margin:2px 0 0; font-size:0.82rem; color:var(--text-muted);">${tracks.length} pista(s)</p>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn-lib-action btn-lib-accent" onclick="playPlaylist(${openPlaylistIndex})"><i class="fa-solid fa-play"></i> Reproducir Todo</button>
+                        <button class="btn-lib-action" onclick="openPlaylistIndex=-1; renderPlaylists();">Cerrar</button>
+                    </div>
+                </div>
+                ${tracks.length === 0 ? `<p style="color:var(--text-muted); font-size:0.9rem;">Esta playlist está vacía. Agrega pistas con el botón "+" en Inicio, Buscar, CD-TRCKAS o Infraction.</p>` : tracks.map((t, tIdx) => `
+                    <div class="cd-track-row" onclick="playPlaylistTrack(${openPlaylistIndex}, ${tIdx})">
+                        <div class="cd-track-num">${tIdx + 1}</div>
+                        <div class="cd-track-details">
+                            <h4>${escapeHtml(t.title)}</h4>
+                            <p>${escapeHtml(t.artist || 'ARKAIOS')}</p>
+                        </div>
+                        <div class="cd-track-duration">${escapeHtml(t.duration || '')}</div>
+                        <button class="btn-track-download" title="Quitar de la playlist" onclick="event.stopPropagation(); removeTrackFromPlaylist(${openPlaylistIndex}, ${tIdx})"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    } else if (detailPanel) {
+        detailPanel.style.display = 'none';
+    }
+}
+
+function openPlaylistDetail(index) {
+    openPlaylistIndex = (openPlaylistIndex === index) ? -1 : index;
+    renderPlaylists();
+}
+
+function playPlaylistTrack(plIdx, trackIdx) {
+    const pl = customPlaylists[plIdx];
+    if (!pl || !pl.tracks || !pl.tracks[trackIdx]) return;
+    const t = pl.tracks[trackIdx];
+    if (t.playbackMode === 'YOUTUBE_OFFICIAL_EMBED' && t.videoId) {
+        switchTab('infractionPublic');
+        playOfficialYouTubeTrack(t.videoId, t.title, t.videoUrl || t.url);
+    } else {
+        currentTrackList = pl.tracks;
+        currentTrackIndex = trackIdx;
+        playTrackFromList(trackIdx);
+    }
+}
+
+function removeTrackFromPlaylist(plIdx, trackIdx) {
+    const pl = customPlaylists[plIdx];
+    if (!pl || !pl.tracks) return;
+    pl.tracks.splice(trackIdx, 1);
+    localStorage.setItem('arkaios_playlists', JSON.stringify(customPlaylists));
+    renderPlaylists();
+    showArkaiosToast('Pista quitada de la playlist.');
 }
 
 let toastTimeout = null;
@@ -1502,7 +1742,8 @@ async function confirmAddCustomMedia() {
 }
 
 function findTrackById(trackId) {
-    return importedLocalTracks.find(t => String(t.id) === String(trackId)) ||
+    return trackRegistry.get(String(trackId)) ||
+           importedLocalTracks.find(t => String(t.id) === String(trackId)) ||
            (publicInfractionData.sampleTracks || []).find(t => String(t.id) === String(trackId)) ||
            currentTrackList.find(t => String(t.id) === String(trackId)) ||
            (cdTrckasState.currentTracks || []).find(t => String(t.id) === String(trackId));
@@ -1621,7 +1862,7 @@ async function initCdTrckasModule() {
 
 async function loadCdTrckasCatalog() {
     try {
-        let catalogData = window.CD_TRCKAS_CATALOG_DATA || null;
+        let catalogData = window.CD_TRCKAS_CATALOG || window.CD_TRCKAS_CATALOG_DATA || null;
         if (!catalogData) {
             try {
                 const res = await fetch('cd_trckas_catalog.json');
@@ -1652,10 +1893,14 @@ function processCdTrckasData(catalogData) {
     cdTrckasState.catalog = catalogData;
     const albumsList = [];
 
-    (catalogData.labels || []).forEach(label => {
-        (label.albums || []).forEach(album => {
+    const labels = Array.isArray(catalogData.labels) ? catalogData.labels : Object.values(catalogData.labels || {});
+
+    labels.forEach(label => {
+        const albums = Array.isArray(label.albums) ? label.albums : Object.values(label.albums || {});
+        albums.forEach(album => {
             const isOfficial = album.id === 'cd_trckas_official';
-            const isSsass = album.id.startsWith('ssass_') || (label.id && label.id.includes('ssass')) || (album.badge && album.badge.includes('SSASS')) || !isOfficial;
+            const isSsass = (album.id && album.id.startsWith('ssass_')) || (label.id && String(label.id).includes('ssass')) || (album.badge && album.badge.includes('SSASS')) || !isOfficial;
+            const rawTracks = Array.isArray(album.tracks) ? album.tracks : Object.values(album.tracks || {});
             albumsList.push({
                 id: album.id,
                 labelId: label.id,
@@ -1666,8 +1911,8 @@ function processCdTrckasData(catalogData) {
                 cover: album.cover || album.cover_url || 'cd_cover.svg',
                 badge: album.badge || (isOfficial ? '28 Tracks • Master HQ' : 'Bóveda SSASS'),
                 category: isOfficial ? 'official' : (isSsass ? 'ssass' : 'community'),
-                totalTracks: (album.tracks || []).length,
-                tracks: (album.tracks || []).map((t, idx) => ({
+                totalTracks: rawTracks.length,
+                tracks: rawTracks.map((t, idx) => ({
                     id: t.id || idx + 1,
                     album_id: album.id,
                     number: t.number || String(idx + 1).padStart(2, '0'),
@@ -1688,6 +1933,7 @@ function processCdTrckasData(catalogData) {
     });
 
     cdTrckasState.allAlbums = albumsList;
+    console.log('[CD-TRCKAS] ✔ Catálogo procesado con éxito:', albumsList.length, 'álbumes.');
     updateCdTrckasStats();
     renderCdTrckasAlbums();
 
@@ -1846,22 +2092,26 @@ function renderCdTracks(tracks) {
     }
 
     container.innerHTML = tracks.map((t, index) => {
+        const tid = registerTrack(t);
         const isCurrentPlaying = isPlaying && currentTrackList[currentTrackIndex]?.title === t.title;
         return `
             <div class="cd-track-row ${isCurrentPlaying ? 'playing' : ''}" onclick="playCdTrckasTrack('${cdTrckasState.selectedAlbumId}', ${index})">
                 <div class="cd-track-num">
-                    ${isCurrentPlaying ? '<i class="fa-solid fa-volume-high" style="color:#06b6d4;"></i>' : (t.number || (index + 1))}
+                    ${isCurrentPlaying ? '<i class="fa-solid fa-volume-high" style="color:#1db954;"></i>' : (t.number || (index + 1))}
                 </div>
                 <div class="cd-track-details">
-                    <h4>${t.title}</h4>
-                    <p>${t.artist}</p>
+                    <h4>${escapeHtml(t.title)}</h4>
+                    <p>${escapeHtml(t.artist)}</p>
                 </div>
                 <div class="cd-track-badges">
-                    <span class="cd-tag-genre">${t.genre}</span>
-                    <span class="cd-tag-bpm"><i class="fa-solid fa-gauge-high"></i> ${t.bpm} BPM</span>
+                    <span class="cd-tag-genre">${escapeHtml(t.genre)}</span>
+                    <span class="cd-tag-bpm"><i class="fa-solid fa-gauge-high"></i> ${escapeHtml(String(t.bpm))} BPM</span>
                     <span class="cd-tag-source"><i class="fa-solid fa-bolt"></i> 320kbps</span>
                 </div>
-                <div class="cd-track-duration">${t.duration}</div>
+                <div class="cd-track-duration">${escapeHtml(t.duration)}</div>
+                <button class="btn-cd-add-pl" onclick="event.stopPropagation(); showAddToPlaylistModal('${escapeJsAttr(tid)}')" title="Añadir a Playlist">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
                 <button class="btn-cd-play-track" onclick="event.stopPropagation(); playCdTrckasTrack('${cdTrckasState.selectedAlbumId}', ${index})" title="Reproducir">
                     <i class="fa-solid ${isCurrentPlaying ? 'fa-pause' : 'fa-play'}"></i>
                 </button>
@@ -1902,8 +2152,11 @@ function playCdTrckasAlbumDirect(albumId) {
 
 function playCdTrckasOfficialAlbum() {
     switchTab('cdtrckas');
-    selectCdAlbum('cd_trckas_official');
-    playCdTrckasTrack('cd_trckas_official', 0);
+    const targetAlbum = cdTrckasState.allAlbums.find(a => a.id === 'cd_trckas_official') || cdTrckasState.allAlbums[0];
+    if (targetAlbum) {
+        selectCdAlbum(targetAlbum.id);
+        playCdTrckasTrack(targetAlbum.id, 0);
+    }
 }
 
 function shuffleCdTrckasAlbum() {

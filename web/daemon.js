@@ -6,7 +6,7 @@ const http = require('http');
 const https = require('https');
 
 const app = express();
-const PORT = process.env.PORT || 8788;
+const PORT = process.env.PORT || 8795;
 const DB_FILE = path.join(__dirname, 'arkaios_music_db.json');
 const MUSIC_DIR = process.env.MUSIC_DIR || 'C:\\DJKLMR\\Music';
 const PUBLIC_INFRACTION_FILE = path.join(__dirname, 'infraction_public_playlists.json');

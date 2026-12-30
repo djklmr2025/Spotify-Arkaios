@@ -1,14 +1,18 @@
 package com.example
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -16,6 +20,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,6 +29,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -39,26 +46,36 @@ class MainActivity : Activity() {
 
     companion object {
         private const val FILE_CHOOSER_REQUEST_CODE = 1001
+        private const val AUDIO_PERMISSION_REQUEST_CODE = 1002
+        private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1003
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Forzar y fijar modo horizontal (Landscape Spotify Player)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // Manejador global de excepciones para depuración y evitar crash silencioso
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            android.util.Log.e("SpotifyArkaiosCrash", "CRASH FATAL en hilo ${thread.name}:", throwable)
+            try {
+                val crashFile = File(getExternalFilesDir(null), "crash.log")
+                crashFile.writeText("Crash en ${System.currentTimeMillis()}:\n${throwable.stackTraceToString()}\n")
+            } catch (_: Exception) {}
+        }
 
-        // Activar aceleración por hardware
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-        )
+        // Permitir orientación libre vertical y horizontal de forma segura
+        try {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        } catch (e: Exception) {
+            android.util.Log.w("SpotifyArkaios", "Aviso orientación: ${e.message}")
+        }
 
-        // Evitar que la pantalla se apague mientras se reproduce música
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        // Modo inmersivo para pantalla completa horizontal
-        setupImmersiveMode()
+        // Configurar barras del sistema oscuras y limpias (compatible vertical y horizontal)
+        try {
+            setupImmersiveMode()
+        } catch (e: Exception) {
+            android.util.Log.w("SpotifyArkaios", "Aviso barras de sistema: ${e.message}")
+        }
 
         val rootLayout = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#090D16"))
@@ -68,12 +85,17 @@ class MainActivity : Activity() {
             )
         }
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#090D16"))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+        try {
+            webView = WebView(this).apply {
+                setBackgroundColor(Color.parseColor("#090D16"))
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("SpotifyArkaios", "Error inicializando WebView: ${e.message}", e)
+            return
         }
 
         customViewContainer = FrameLayout(this).apply {
@@ -108,22 +130,161 @@ class MainActivity : Activity() {
     }
 
     private fun setupImmersiveMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.navigationBars())
-                controller.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        try {
+            window.statusBarColor = Color.parseColor("#090D16")
+            window.navigationBarColor = Color.parseColor("#090D16")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(true)
+                window.insetsController?.setSystemBarsAppearance(
+                    0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             }
+        } catch (_: Exception) {}
+    }
+
+    private fun hasAudioReadPermission(): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
         } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            )
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun ensureNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    NOTIFICATION_PERMISSION_REQUEST_CODE
+                )
+            }
+        }
+    }
+
+    private fun formatDurationMs(durationMs: Long): String {
+        val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+        val min = totalSec / 60L
+        val sec = totalSec % 60L
+        return String.format("%d:%02d", min, sec)
+    }
+
+    private fun queryAndDispatchDeviceMusic() {
+        Thread {
+            val array = JSONArray()
+            try {
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION
+                )
+                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+                contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    null,
+                    sortOrder
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    var count = 0
+                    while (cursor.moveToNext() && count < 500) {
+                        val mediaId = cursor.getLong(idCol)
+                        val title = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Audio #$mediaId"
+                        val artist = cursor.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Biblioteca del Teléfono"
+                        val album = cursor.getString(albumCol)?.takeIf { it.isNotBlank() } ?: "Almacenamiento Local"
+                        val durMs = cursor.getLong(durCol)
+                        val streamUrl = "https://spotify-arkaios.vercel.app/local-media/$mediaId"
+                        val obj = JSONObject().apply {
+                            put("id", "device_$mediaId")
+                            put("mediaId", mediaId)
+                            put("title", title)
+                            put("artist", artist)
+                            put("album", album)
+                            put("duration", formatDurationMs(durMs))
+                            put("durationMs", durMs)
+                            put("url", streamUrl)
+                            put("streamUrl", streamUrl)
+                            put("cover", "cd_cover.svg")
+                            put("genre", "Teléfono Local")
+                            put("format", "LOCAL")
+                            put("source", "DEVICE")
+                        }
+                        array.put(obj)
+                        count++
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("SpotifyArkaiosMedia", "Error escaneando MediaStore: ${e.message}")
+            }
+
+            val payload = array.toString()
+            runOnUiThread {
+                if (this::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "window.onNativeMusicScanned && window.onNativeMusicScanned($payload);",
+                        null
+                    )
+                }
+            }
+        }.start()
+    }
+
+    inner class AndroidAudioBridge {
+        @JavascriptInterface
+        fun updatePlaybackState(title: String?, artist: String?, playing: Boolean) {
+            runOnUiThread {
+                if (playing) {
+                    ensureNotificationPermissionIfNeeded()
+                }
+                val svcIntent = Intent(this@MainActivity, AudioPlaybackService::class.java).apply {
+                    action = if (playing) AudioPlaybackService.ACTION_UPDATE else AudioPlaybackService.ACTION_STOP
+                    putExtra(AudioPlaybackService.EXTRA_TITLE, title ?: "Spotify-Arkaios")
+                    putExtra(AudioPlaybackService.EXTRA_ARTIST, artist ?: "Audio")
+                    putExtra(AudioPlaybackService.EXTRA_PLAYING, playing)
+                }
+                try {
+                    if (playing) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(svcIntent)
+                        } else {
+                            startService(svcIntent)
+                        }
+                    } else {
+                        startService(svcIntent)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("SpotifyArkaiosAudio", "Error comunicando con AudioPlaybackService: ${e.message}")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun scanDeviceMusic() {
+            runOnUiThread {
+                if (hasAudioReadPermission()) {
+                    queryAndDispatchDeviceMusic()
+                } else {
+                    val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Manifest.permission.READ_MEDIA_AUDIO
+                    } else {
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    }
+                    requestPermissions(arrayOf(perm), AUDIO_PERMISSION_REQUEST_CODE)
+                }
+            }
         }
     }
 
@@ -167,6 +328,9 @@ class MainActivity : Activity() {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
 
+        // Registrar puente nativo para audio en segundo plano y escaneo de biblioteca del teléfono
+        webView.addJavascriptInterface(AndroidAudioBridge(), "AndroidAudioBridge")
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView?,
@@ -180,6 +344,41 @@ class MainActivity : Activity() {
                     // Permitir que las llamadas al proxy serverless (/api/...) salgan a internet
                     if (path.startsWith("/api/")) {
                         return null
+                    }
+
+                    // Servir audio real del dispositivo vía MediaStore (/local-media/<id>)
+                    if (path.startsWith("/local-media/")) {
+                        val idStr = path.removePrefix("/local-media/").trim()
+                        val mediaId = idStr.toLongOrNull()
+                        return if (mediaId != null) {
+                            try {
+                                val contentUri = ContentUris.withAppendedId(
+                                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                    mediaId
+                                )
+                                val input = contentResolver.openInputStream(contentUri)
+                                if (input != null) {
+                                    val mime = contentResolver.getType(contentUri) ?: "audio/mpeg"
+                                    WebResourceResponse(
+                                        mime,
+                                        null,
+                                        200,
+                                        "OK",
+                                        mapOf(
+                                            "Access-Control-Allow-Origin" to "*",
+                                            "Accept-Ranges" to "bytes"
+                                        ),
+                                        input
+                                    )
+                                } else {
+                                    WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
+                                }
+                            } catch (e: Exception) {
+                                WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
+                            }
+                        } else {
+                            WebResourceResponse("text/plain", "UTF-8", 400, "Bad Request", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
+                        }
                     }
 
                     // Servir pistas locales de /sdcard/ si existen en el dispositivo
@@ -321,10 +520,14 @@ class MainActivity : Activity() {
                 return try {
                     val acceptTypes = fileChooserParams?.acceptTypes ?: emptyArray()
                     val isM3u = acceptTypes.any { it.contains("m3u", ignoreCase = true) || it.contains("mpegurl", ignoreCase = true) }
-                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = if (isM3u) "*/*" else "audio/*"
+                        if (!isM3u) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "application/octet-stream"))
+                        }
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     }
                     startActivityForResult(Intent.createChooser(intent, "Seleccionar multimedia o playlist"), FILE_CHOOSER_REQUEST_CODE)
                     true
@@ -364,6 +567,24 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AUDIO_PERMISSION_REQUEST_CODE) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                queryAndDispatchDeviceMusic()
+            } else if (this::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "window.onNativeMusicPermissionDenied && window.onNativeMusicPermissionDenied();",
+                    null
+                )
+            }
+        }
+    }
+
     private fun hideCustomView() {
         if (customView == null) return
         customViewContainer.visibility = View.GONE
@@ -383,11 +604,19 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        webView.onPause()
+        // NO llamar webView.onPause() para permitir que el audio siga reproduciéndose en segundo plano
     }
 
     override fun onDestroy() {
-        webView.destroy()
+        try {
+            val stopIntent = Intent(this, AudioPlaybackService::class.java).apply {
+                action = AudioPlaybackService.ACTION_STOP
+            }
+            startService(stopIntent)
+        } catch (_: Exception) {}
+        if (this::webView.isInitialized) {
+            webView.destroy()
+        }
         super.onDestroy()
     }
 }

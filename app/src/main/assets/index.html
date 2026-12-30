@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Spotify-Arkaios — Plataforma Web & APK Nativa Android v2.1.0</title>
-    <meta name="description" content="Plataforma web integrada y APK nativa de Spotify-Arkaios. Búsqueda multi-fuente (YouTube #1, TIDAL #2), reproductor de audio, descargas en MP3/FLAC sin cifrar y radio 24/7.">
+    <title>Spotify-Arkaios — Reproductor Hi-Fi v2.1.3</title>
+    <meta name="description" content="Spotify-Arkaios v2.1.3: búsqueda multi-API (TIDAL/Deezer, Audius 320k, Jamendo, iTunes), CD-TRCKAS/SSASS, playlists propias y reproducción en segundo plano.">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -16,27 +16,24 @@
             <div class="logo-container">
                 <i class="fa-solid fa-bolt logo-icon"></i>
                 <span class="logo-text">Spotify<span class="highlight">Arkaios</span></span>
-                <span class="version-chip">v2.1.0</span>
+                <span class="version-chip">v2.1.3</span>
             </div>
 
             <nav class="nav-menu">
                 <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
-                    <i class="fa-solid fa-house"></i> Inicio
+                    <i class="fa-solid fa-house"></i><span>Inicio</span>
                 </button>
                 <button class="nav-btn" data-tab="search" onclick="switchTab('search')">
-                    <i class="fa-solid fa-magnifying-glass"></i> Buscar (YouTube/TIDAL)
+                    <i class="fa-solid fa-magnifying-glass"></i><span>Buscar</span>
                 </button>
                 <button class="nav-btn" data-tab="cdtrckas" onclick="switchTab('cdtrckas')">
-                    <i class="fa-solid fa-compact-disc" style="color:#06b6d4;"></i> CD-TRCKAS & SSASS Musical
+                    <i class="fa-solid fa-compact-disc" style="color:#06b6d4;"></i><span>CD-TRCKAS / NAS</span>
                 </button>
                 <button class="nav-btn" data-tab="infractionPublic" onclick="switchTab('infractionPublic')">
-                    <i class="fa-brands fa-youtube" style="color:#ef4444;"></i> Infraction — Artista Original
+                    <i class="fa-brands fa-youtube" style="color:#ef4444;"></i><span>Infraction</span>
                 </button>
                 <button class="nav-btn" data-tab="library" onclick="switchTab('library')">
-                    <i class="fa-solid fa-list-ul"></i> Biblioteca / Descargas
-                </button>
-                <button class="nav-btn" data-tab="radio" onclick="switchTab('radio')">
-                    <i class="fa-solid fa-radio"></i> Radio FM / Jango Live
+                    <i class="fa-solid fa-list-ul"></i><span>Biblioteca</span>
                 </button>
             </nav>
 
@@ -55,7 +52,7 @@
             <header class="top-bar">
                 <div class="search-box">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="text" id="globalSearchInput" placeholder="Buscar canciones en YouTube Music, TIDAL, Audius, Jamendo..." onkeyup="handleGlobalSearchKeyUp(event)">
+                    <input type="text" id="globalSearchInput" placeholder="Buscar en TIDAL, Audius, Jamendo, iTunes o tu NAS..." onkeyup="handleGlobalSearchKeyUp(event)">
                 </div>
             </header>
 
@@ -64,8 +61,8 @@
                 <div class="hero-banner">
                     <div class="hero-content-box">
                         <span class="hero-badge"><i class="fa-solid fa-star"></i> REPRODUCTOR NATIVO ANDROID HI-FI</span>
-                        <h2>Cybernetic Horizon (Master FLAC)</h2>
-                        <p>Búsqueda priorizada en <strong>1.º lugar en YouTube / YouTube Music</strong> y <strong>2.º lugar en TIDAL Master</strong>. Descargas directas en MP3, M4A y FLAC sin cifrar.</p>
+                        <h2>Tu música, estilo Spotify, sin límites</h2>
+                        <p>Búsqueda en vivo independiente del NAS (<strong>TIDAL / Deezer</strong>, <strong>Audius 320kbps</strong>, <strong>Jamendo Hi-Fi</strong>, <strong>iTunes</strong>), más tus bóvedas <strong>CD-TRCKAS & SSASS</strong> y playlists propias.</p>
                         <div class="hero-buttons">
                             <button class="hero-btn-primary" onclick="playHeroTrack()"><i class="fa-solid fa-play"></i> Reproducir Ahora</button>
                             <button class="hero-btn-secondary" onclick="switchTab('search')"><i class="fa-solid fa-magnifying-glass"></i> Explorar Buscador</button>
@@ -75,26 +72,15 @@
 
                 <!-- Featured Albums Carousel -->
                 <div class="section-container">
-                    <h3 class="section-title"><i class="fa-solid fa-compact-disc"></i> Álbumes en Tendencia • TIDAL Master</h3>
+                    <h3 class="section-title"><i class="fa-solid fa-compact-disc"></i> Álbumes en Tendencia • Catálogo ARKAIOS</h3>
                     <div class="albums-carousel" id="homeAlbumsCarousel">
                         <!-- Dynamic Albums injected -->
                     </div>
                 </div>
 
-                <!-- Live Radio Preview -->
-                <div class="section-container">
-                    <div class="section-header-flex">
-                        <h3 class="section-title"><i class="fa-solid fa-radio"></i> Radio FM en Vivo • Jango Streaming</h3>
-                        <span class="live-pill">🔴 24/7 Sin Comerciales</span>
-                    </div>
-                    <div class="radio-cards-grid" id="homeRadioGrid">
-                        <!-- Dynamic Radio Cards -->
-                    </div>
-                </div>
-
                 <!-- Recommended Tracks List -->
                 <div class="section-container">
-                    <h3 class="section-title"><i class="fa-solid fa-music"></i> Pistas Recomendadas (Descargables)</h3>
+                    <h3 class="section-title"><i class="fa-solid fa-music"></i> Pistas Recomendadas</h3>
                     <div class="tracks-list" id="homeTracksList">
                         <!-- Dynamic Tracks injected -->
                     </div>
@@ -304,22 +290,23 @@
             <!-- TAB 1: SEARCH (Multi-Source YouTube #1 & TIDAL #2) -->
             <section id="tab-search" class="tab-content">
                 <div class="search-header-panel">
-                    <h3><i class="fa-solid fa-magnifying-glass"></i> Buscador & Extractar Multi-Fuente</h3>
-                    <p>Búsqueda integrada en tiempo real. 1.º Prioridad: YouTube Music | 2.º Prioridad: TIDAL / Lossless Audio.</p>
+                    <h3><i class="fa-solid fa-magnifying-glass"></i> Buscador Multi-API en Tiempo Real</h3>
+                    <p>Funciona independientemente del NAS: consulta <strong>TIDAL/Deezer</strong>, <strong>Audius 320kbps</strong>, <strong>Jamendo Hi-Fi</strong>, <strong>iTunes</strong> y tu bóveda <strong>CD-TRCKAS / NAS</strong>.</p>
                     
                     <div class="search-input-row">
-                        <input type="text" id="searchTabInput" placeholder="Escribe el nombre de la canción, artista o pega un enlace..." onkeyup="if(event.key==='Enter') executeMultiSourceSearch()">
+                        <input type="text" id="searchTabInput" placeholder="Busca canción, artista o álbum..." onkeyup="if(event.key==='Enter') executeMultiSourceSearch()">
                         <button class="btn-search-exec" onclick="executeMultiSourceSearch()"><i class="fa-solid fa-search"></i> Buscar</button>
                     </div>
 
                     <!-- Source Filters -->
                     <div class="source-filters-row">
-                        <button class="source-chip active" data-source="ALL" onclick="setSourceFilter('ALL', this)">🌐 Todas las Fuentes</button>
-                        <button class="source-chip" data-source="INFRACTION" onclick="setSourceFilter('INFRACTION', this)">💿 Infraction (Oficial)</button>
-                        <button class="source-chip" data-source="YT" onclick="setSourceFilter('YT', this)">▶ YouTube Music (#1)</button>
-                        <button class="source-chip" data-source="TIDAL" onclick="setSourceFilter('TIDAL', this)">⚡ TIDAL Master (#2)</button>
-                        <button class="source-chip" data-source="AUDIUS" onclick="setSourceFilter('AUDIUS', this)">☁ SoundCloud / Audius</button>
+                        <button class="source-chip active" data-source="ALL" onclick="setSourceFilter('ALL', this)">🌐 Todo Online</button>
+                        <button class="source-chip" data-source="TIDAL" onclick="setSourceFilter('TIDAL', this)">⚡ TIDAL / Deezer</button>
+                        <button class="source-chip" data-source="AUDIUS" onclick="setSourceFilter('AUDIUS', this)">☁ Audius (320k)</button>
                         <button class="source-chip" data-source="JAMENDO" onclick="setSourceFilter('JAMENDO', this)">🎵 Jamendo Hi-Fi</button>
+                        <button class="source-chip" data-source="ITUNES" onclick="setSourceFilter('ITUNES', this)">🎧 iTunes</button>
+                        <button class="source-chip" data-source="INFRACTION" onclick="setSourceFilter('INFRACTION', this)">💿 Infraction</button>
+                        <button class="source-chip" data-source="NAS" onclick="setSourceFilter('NAS', this)">💽 Mi NAS / CD-TRCKAS</button>
                     </div>
                 </div>
 
@@ -338,8 +325,9 @@
                 <div class="library-header-actions">
                     <h3><i class="fa-solid fa-layer-group"></i> Tu Biblioteca & Gestor de Archivos</h3>
                     <div class="library-btn-group">
-                        <button class="btn-lib-action" onclick="triggerLocalFilesImport()"><i class="fa-solid fa-folder-open"></i> Elegir Archivos Locales (.mp3/.flac)</button>
-                        <button class="btn-lib-action" onclick="showAddCustomMediaModal()"><i class="fa-solid fa-link"></i> Añadir Enlace / Multimedia</button>
+                        <button class="btn-lib-action btn-lib-accent" onclick="scanDeviceMusicLibrary()"><i class="fa-solid fa-mobile-screen-button"></i> Escanear Música del Teléfono</button>
+                        <button class="btn-lib-action" onclick="triggerLocalFilesImport()"><i class="fa-solid fa-folder-open"></i> Elegir Archivos (.mp3/.flac)</button>
+                        <button class="btn-lib-action" onclick="showAddCustomMediaModal()"><i class="fa-solid fa-link"></i> Añadir Enlace</button>
                         <button class="btn-lib-action" onclick="showCreatePlaylistModal()"><i class="fa-solid fa-plus"></i> Nueva Playlist</button>
                         <button class="btn-lib-action" onclick="triggerM3uImport()"><i class="fa-solid fa-file-audio"></i> Importar .M3U</button>
                     </div>
@@ -365,21 +353,16 @@
 
                 <!-- Subtabs inside Library -->
                 <div class="library-subtabs">
-                    <button class="subtab-btn active" onclick="switchLibrarySubtab('downloads')">💾 Archivos Guardados / Cola</button>
-                    <button class="subtab-btn" onclick="switchLibrarySubtab('playlists')">🎵 Mis Playlists</button>
-                    <button class="subtab-btn" onclick="switchLibrarySubtab('local')">📁 Pistas Locales Importadas</button>
+                    <button class="subtab-btn active" data-subtab="playlists" onclick="switchLibrarySubtab('playlists')">🎵 Mis Playlists</button>
+                    <button class="subtab-btn" data-subtab="local" onclick="switchLibrarySubtab('local')">📁 Biblioteca Local</button>
+                    <button class="subtab-btn" data-subtab="downloads" onclick="switchLibrarySubtab('downloads')">💾 Descargas / Cola</button>
                 </div>
 
-                <div id="lib-subtab-downloads" class="lib-subtab-content active">
-                    <div class="downloads-queue-list" id="downloadsQueueList">
-                        <!-- Dynamic Downloads Injected -->
-                    </div>
-                </div>
-
-                <div id="lib-subtab-playlists" class="lib-subtab-content">
+                <div id="lib-subtab-playlists" class="lib-subtab-content active">
                     <div class="playlists-grid" id="playlistsGrid">
                         <!-- Dynamic Playlists -->
                     </div>
+                    <div id="playlistDetailPanel" style="display:none; margin-top:20px;"></div>
                 </div>
 
                 <div id="lib-subtab-local" class="lib-subtab-content">
@@ -387,19 +370,11 @@
                         <!-- Dynamic Local Imported Tracks -->
                     </div>
                 </div>
-            </section>
 
-            <!-- TAB 3: RADIO FM / JANGO LIVE -->
-            <section id="tab-radio" class="tab-content">
-                <div class="radio-banner">
-                    <div class="radio-banner-text">
-                        <h2><i class="fa-solid fa-tower-broadcast"></i> Estaciones de Radio en Vivo 24/7</h2>
-                        <p>Transmisiones continuas sin anuncios. Compatible con servidores Icecast, Shoutcast, HLS y M3U.</p>
+                <div id="lib-subtab-downloads" class="lib-subtab-content">
+                    <div class="downloads-queue-list" id="downloadsQueueList">
+                        <!-- Dynamic Downloads Injected -->
                     </div>
-                </div>
-
-                <div class="radio-full-grid" id="radioFullGrid">
-                    <!-- Dynamic Radio Stations -->
                 </div>
             </section>
         </main>
@@ -432,6 +407,7 @@
         </div>
 
         <div class="extra-controls">
+            <button onclick="addCurrentTrackToPlaylist()" class="btn-player-dl" title="Añadir pista actual a Playlist"><i class="fa-solid fa-plus"></i></button>
             <button onclick="downloadCurrentTrack()" class="btn-player-dl" title="Descargar Pista Actual"><i class="fa-solid fa-download"></i></button>
             <div class="volume-box">
                 <i class="fa-solid fa-volume-high" id="volumeIcon" onclick="toggleMute()"></i>
